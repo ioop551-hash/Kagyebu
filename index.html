@@ -88,6 +88,32 @@
     opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity .25s,transform .25s;z-index:50}
   #toast.show{opacity:1;pointer-events:auto;transform:none}
   #toast.fail{background:#8c2f2f}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;
+    background:#e7ede8;border-radius:14px;padding:5px}
+  .tabs button{padding:12px;border:0;border-radius:10px;background:transparent;
+    font-size:16px;font-weight:700;color:var(--muted);cursor:pointer}
+  .tabs button.active{background:#fff;color:var(--green-dark);
+    box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .donut-wrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .donut-wrap svg{width:min(72vw,300px);height:auto}
+  .legend{width:100%;margin-top:8px}
+  .legend-row{display:flex;align-items:center;gap:9px;padding:9px 0;
+    border-bottom:1px solid var(--line);font-size:14px}
+  .legend-row:last-child{border-bottom:0}
+  .legend-dot{width:13px;height:13px;border-radius:4px;flex:none}
+  .legend-name{font-weight:600}
+  .legend-amount{margin-left:auto;font-weight:700;white-space:nowrap}
+  .legend-pct{color:var(--muted);width:52px;text-align:right;white-space:nowrap}
+  .big-row{display:flex;align-items:center;gap:10px;padding:11px 0;
+    border-bottom:1px solid var(--line);font-size:14px}
+  .big-row:last-child{border-bottom:0}
+  .big-rank{width:26px;height:26px;border-radius:50%;background:#e7f4ec;
+    color:var(--green-dark);font-weight:800;display:flex;align-items:center;
+    justify-content:center;flex:none;font-size:13px}
+  .big-main{flex:1;min-width:0}
+  .big-content{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .big-sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .big-amount{font-weight:800;color:var(--expense);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -95,6 +121,11 @@
   <h1>가계부</h1>
   <p>기록은 이 기기의 브라우저에 저장돼요.</p>
 </header>
+
+<nav class="tabs" aria-label="페이지 전환">
+  <button type="button" id="tabRecord" class="active">기록</button>
+  <button type="button" id="tabAnalysis">분석</button>
+</nav>
 
 <section>
   <div class="month-nav">
@@ -109,6 +140,7 @@
   </div>
 </section>
 
+<div id="pageRecord">
 <section>
   <h2 id="formTitle">기록 추가</h2>
   <form id="txForm" novalidate>
@@ -180,6 +212,18 @@
   <h2>분류별 지출</h2>
   <div id="categoryTotals"></div>
 </section>
+</div>
+
+<div id="pageAnalysis" hidden>
+  <section>
+    <h2>분류별 지출 비율</h2>
+    <div id="donutArea"></div>
+  </section>
+  <section>
+    <h2>큰 지출 TOP 5</h2>
+    <div id="bigExpenses"></div>
+  </section>
+</div>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -273,6 +317,64 @@ function render(){
   renderSummary();
   renderCategoryTotals();
   renderList();
+  renderAnalysis();
+}
+function setPage(page){
+  var isAnalysis = page === "analysis";
+  document.getElementById("pageRecord").hidden = isAnalysis;
+  document.getElementById("pageAnalysis").hidden = !isAnalysis;
+  document.getElementById("tabRecord").className = isAnalysis ? "" : "active";
+  document.getElementById("tabAnalysis").className = isAnalysis ? "active" : "";
+  window.scrollTo({top:0});
+}
+function renderAnalysis(){
+  var month = monthTransactions();
+  var result = computeCategoryShares(month);
+  var donutEl = document.getElementById("donutArea");
+  if(!result.shares.length){
+    donutEl.innerHTML = '<div class="empty"><span class="big">🍩</span>' +
+      '이번 달 지출이 아직 없어요.<br>지출을 기록하면 분류별 비율이 여기에 보여요.</div>';
+  }else{
+    var r = 70, c = 2 * Math.PI * r, offset = 0;
+    var circles = result.shares.map(function(sh){
+      var len = sh.percent / 100 * c;
+      var seg = '<circle cx="100" cy="100" r="' + r + '" fill="none" ' +
+        'stroke="' + sh.color + '" stroke-width="34" ' +
+        'stroke-dasharray="' + len.toFixed(2) + ' ' + (c - len).toFixed(2) + '" ' +
+        'stroke-dashoffset="' + (-offset).toFixed(2) + '" ' +
+        'transform="rotate(-90 100 100)"></circle>';
+      offset += len;
+      return seg;
+    }).join("");
+    var legend = result.shares.map(function(sh){
+      return '<div class="legend-row">' +
+        '<span class="legend-dot" style="background:' + sh.color + '"></span>' +
+        '<span class="legend-name">' + escapeHtml(sh.category) + '</span>' +
+        '<span class="legend-amount">' + formatMoney(sh.amount) + '</span>' +
+        '<span class="legend-pct">' + sh.percent.toFixed(1) + '%</span></div>';
+    }).join("");
+    donutEl.innerHTML = '<div class="donut-wrap">' +
+      '<svg viewBox="0 0 200 200" role="img" aria-label="분류별 지출 원그래프">' +
+      circles +
+      '<text x="100" y="94" text-anchor="middle" font-size="13" fill="#6b7670">총지출</text>' +
+      '<text x="100" y="118" text-anchor="middle" font-size="19" font-weight="800" fill="#1c2420">' +
+      escapeHtml(formatMoney(result.total)) + '</text></svg>' +
+      '<div class="legend">' + legend + '</div></div>';
+  }
+  var big = topExpenses(month, 5);
+  var bigEl = document.getElementById("bigExpenses");
+  if(!big.length){
+    bigEl.innerHTML = '<div class="empty">이번 달 지출이 아직 없어요.</div>';
+    return;
+  }
+  bigEl.innerHTML = big.map(function(t, i){
+    return '<div class="big-row">' +
+      '<span class="big-rank">' + (i + 1) + '</span>' +
+      '<span class="big-main"><div class="big-content">' + escapeHtml(t.content) + '</div>' +
+      '<div class="big-sub">' + escapeHtml(t.date.slice(5).replace("-", "/")) +
+      ' · ' + escapeHtml(t.category) + '</div></span>' +
+      '<span class="big-amount">-' + formatMoney(t.amount) + '</span></div>';
+  }).join("");
 }
 function renderSummary(){
   var income = 0, expense = 0;
@@ -443,6 +545,46 @@ function importJson(file){
   reader.readAsText(file);
 }
 
+/* [analysis-start] 분석 계산 (DOM 비의존, 단위 테스트 대상) */
+var CATEGORY_COLORS = {
+  "식비":"#e8833a", "교통":"#3a7bd5", "주거":"#7d5ba6", "통신":"#2aa198",
+  "생활":"#d5a03a", "의료":"#d64545", "문화":"#c94f8c", "쇼핑":"#1f7a4d",
+  "기타":"#8a948e"
+};
+var FALLBACK_COLORS = ["#5b8e7d","#bc6c25","#606c38","#9d4edd","#118ab2","#ef476f"];
+function categoryColor(category, index){
+  if(CATEGORY_COLORS[category]) return CATEGORY_COLORS[category];
+  return FALLBACK_COLORS[(index || 0) % FALLBACK_COLORS.length];
+}
+function computeCategoryShares(list){
+  var totals = {}, total = 0;
+  (list || []).forEach(function(t){
+    if(t && t.type === "expense" && Number(t.amount) > 0){
+      totals[t.category] = (totals[t.category] || 0) + Number(t.amount);
+      total += Number(t.amount);
+    }
+  });
+  var shares = Object.keys(totals).map(function(cat, i){
+    return {
+      category: cat,
+      amount: totals[cat],
+      percent: total > 0 ? totals[cat] / total * 100 : 0,
+      color: categoryColor(cat, i)
+    };
+  }).sort(function(a,b){ return b.amount - a.amount; });
+  shares.forEach(function(sh, i){ sh.color = categoryColor(sh.category, i); });
+  return { total: total, shares: shares };
+}
+function topExpenses(list, limit){
+  return (list || []).filter(function(t){
+    return t && t.type === "expense";
+  }).slice().sort(function(a,b){
+    if(b.amount !== a.amount) return b.amount - a.amount;
+    return b.createdAt - a.createdAt;
+  }).slice(0, limit || 5);
+}
+/* [analysis-end] */
+
 /* [parser-start] 카드 알림 파서 (DOM 비의존, 단위 테스트 대상) */
 function guessCategory(content, type){
   if(type === "income") return "기타수입";
@@ -587,6 +729,8 @@ function handleNotificationParams(){
   registerNotification(text, title);
 }
 
+document.getElementById("tabRecord").addEventListener("click", function(){ setPage("record"); });
+document.getElementById("tabAnalysis").addEventListener("click", function(){ setPage("analysis"); });
 document.getElementById("typeExpense").addEventListener("click", function(){ setType("expense"); });
 document.getElementById("typeIncome").addEventListener("click", function(){ setType("income"); });
 document.getElementById("prevMonth").addEventListener("click", function(){
