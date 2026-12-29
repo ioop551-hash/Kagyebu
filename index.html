@@ -79,6 +79,15 @@
     padding:6px 9px;font-size:12px;cursor:pointer;margin-left:4px}
   .empty{text-align:center;color:var(--muted);padding:34px 10px;line-height:1.7;font-size:14px}
   .empty .big{font-size:34px;display:block;margin-bottom:6px}
+  .paste-btn{width:100%;margin-top:10px;padding:13px;border:0;border-radius:12px;
+    background:var(--green);color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+  .paste-btn:active{background:var(--green-dark)}
+  #toast{position:fixed;left:14px;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));
+    max-width:612px;margin:0 auto;padding:15px 16px;border-radius:14px;background:#1c2420;
+    color:#fff;font-size:15px;font-weight:600;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.25);
+    opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity .25s,transform .25s;z-index:50}
+  #toast.show{opacity:1;pointer-events:auto;transform:none}
+  #toast.fail{background:#8c2f2f}
 </style>
 </head>
 <body>
@@ -140,6 +149,13 @@
 </section>
 
 <section>
+  <h2>카드 알림으로 등록</h2>
+  <textarea id="notifText" rows="3" placeholder="카드 결제 알림 내용을 붙여넣으세요. 예: KB국민카드 승인 65,000원 신세계 하남점"></textarea>
+  <button type="button" class="paste-btn" id="notifBtn">알림 내용으로 등록</button>
+  <p class="hint">금액과 가맹점을 자동으로 읽어 등록해요. 승인취소·입금은 수입으로, 승인거절·인증번호 알림은 등록하지 않습니다.</p>
+</section>
+
+<section>
   <h2>내역</h2>
   <div class="toolbar">
     <input type="search" id="search" placeholder="내용·분류·메모 검색">
@@ -165,9 +181,12 @@
   <div id="categoryTotals"></div>
 </section>
 
+<div id="toast" role="status" aria-live="polite"></div>
+
 <script>
 "use strict";
 var STORAGE_KEY = "gagyebu-transactions-v1";
+var NOTIF_HASH_KEY = "gagyebu-notif-hashes-v1";
 var CATEGORIES = {
   expense: ["식비","교통","주거","통신","생활","의료","문화","쇼핑","기타"],
   income: ["급여","용돈","이자","기타수입"]
@@ -424,6 +443,150 @@ function importJson(file){
   reader.readAsText(file);
 }
 
+/* [parser-start] 카드 알림 파서 (DOM 비의존, 단위 테스트 대상) */
+function guessCategory(content, type){
+  if(type === "income") return "기타수입";
+  var rules = [
+    ["교통", /택시|버스|지하철|주유|주차|하이패스|KTX|항공|기차|고속버스|카카오T|티머니/],
+    ["의료", /병원|약국|의원|치과|한의원|동물병원/],
+    ["통신", /통신|SKT|KT|LG유플러스|유플러스|휴대폰|인터넷/],
+    ["주거", /관리비|월세|전기요금|가스요금|수도요금|한국전력/],
+    ["문화", /영화|CGV|메가박스|롯데시네마|공연|서점|교보문고|게임|노래방|PC방/],
+    ["식비", /식당|음식|카페|커피|베이커리|편의점|마트|슈퍼|배달|치킨|피자|버거|스타벅스|이디야|투썸|CU|GS25|세븐일레븐|이마트|홈플러스|쿠팡이츠|배민|요기요|분식|국밥|고기|초밥|라멘|떡볶이/],
+    ["생활", /다이소|세탁|미용|헤어|네일|문구|약국/],
+    ["쇼핑", /백화점|신세계|롯데|현대|쿠팡|쇼핑|아울렛|온라인|네이버|무신사|올리브영|의류|패션/]
+  ];
+  for(var i=0;i<rules.length;i++){
+    if(rules[i][1].test(content)) return rules[i][0];
+  }
+  return "기타";
+}
+function extractContent(text, type){
+  var s = " " + String(text || "") + " ";
+  s = s.replace(/\[[^\]]*\]/g, " ");
+  s = s.replace(/누적\s*[\d,]+\s*원/g, " ");
+  s = s.replace(/잔액\s*[\d,]+\s*원/g, " ");
+  s = s.replace(/[\d,]+\s*원/g, " ");
+  s = s.replace(/\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}/g, " ");
+  s = s.replace(/\d{1,2}\/\d{1,2}/g, " ");
+  s = s.replace(/\d{1,2}:\d{2}(:\d{2})?/g, " ");
+  s = s.replace(/\d{1,2}월\s*\d{1,2}일/g, " ");
+  s = s.replace(/[A-Za-z가-힣]*카드\s*\d*/g, " ");
+  s = s.replace(/[가-힣]\*+[가-힣]?님?/g, " ");
+  s = s.replace(/[A-Za-z가-힣]*뱅크/g, " ");
+  s = s.replace(/승인취소|승인|취소|결제|일시불|할부|체크|신용|누적|잔액|출금|입금|이용금액|이용|사용|국내|해외|환불|승인번호|거래|알림/g, " ");
+  s = s.replace(/\d+\s*개월/g, " ");
+  s = s.replace(/[()[\]{}<>|·•:;,.!?~\-_/\\]/g, " ");
+  var tokens = s.split(/\s+/).map(function(t){
+    return t.replace(/님$/, "");
+  }).filter(function(t){
+    return t.length >= 2 && !/^\d+$/.test(t);
+  });
+  var content = tokens.join(" ").trim();
+  if(!content){
+    if(type !== "income") return "카드 결제";
+    return /입금/.test(text) ? "입금" : "카드 승인취소";
+  }
+  return content.slice(0, 40);
+}
+function parseCardNotification(text, title){
+  var body = String(text || "").replace(/\s+/g, " ").trim();
+  var combined = ((title ? String(title) + " " : "") + body).trim();
+  if(!body) return { ok:false, reason:"알림 내용이 비어 있어요." };
+  if(/승인\s*거절|거절|인증번호|인증\s*번호|본인확인|\(광고\)|광고|수신거부/.test(combined)){
+    return { ok:false, reason:"등록 대상이 아닌 알림이에요. (승인거절·인증번호·광고 등)" };
+  }
+  var amount = null;
+  var re = /([\d,]+)\s*원/g, m;
+  while((m = re.exec(combined)) !== null){
+    var before = combined.slice(Math.max(0, m.index - 8), m.index);
+    if(/누적|잔액|한도|가용|이용가능/.test(before)) continue;
+    var value = parseInt(m[1].replace(/,/g, ""), 10);
+    if(isFinite(value) && value > 0){ amount = value; break; }
+  }
+  if(amount === null){
+    return { ok:false, reason:"알림에서 금액을 찾지 못했어요." };
+  }
+  var type = /취소|환불|입금/.test(combined) ? "income" : "expense";
+  var content = extractContent(body, type);
+  return {
+    ok: true,
+    type: type,
+    amount: amount,
+    content: content,
+    category: guessCategory(content, type)
+  };
+}
+function hashNotification(text, title){
+  var s = ((title || "") + "|" + (text || "")).replace(/\s+/g, " ").trim();
+  var h = 5381;
+  for(var i=0;i<s.length;i++){
+    h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  }
+  return "h" + h.toString(36) + "-" + s.length;
+}
+/* [parser-end] */
+
+var toastTimer = null;
+function showToast(message, isFail){
+  var el = document.getElementById("toast");
+  el.textContent = message;
+  el.className = "show" + (isFail ? " fail" : "");
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.className = ""; }, 6000);
+}
+function loadNotifHashes(){
+  try{
+    var parsed = JSON.parse(localStorage.getItem(NOTIF_HASH_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  }catch(e){ return []; }
+}
+function registerNotification(text, title){
+  var parsed = parseCardNotification(text, title);
+  if(!parsed.ok){
+    showToast("자동 등록 실패: " + parsed.reason, true);
+    return false;
+  }
+  var hash = hashNotification(text, title);
+  var hashes = loadNotifHashes();
+  if(hashes.indexOf(hash) !== -1){
+    showToast("이미 등록된 알림이에요: " + parsed.content + " " + formatMoney(parsed.amount));
+    return true;
+  }
+  var memo = ((title ? String(title) + "\n" : "") + String(text || "")).slice(0, 500);
+  transactions.push({
+    id: Date.now() + "-" + Math.random().toString(36).slice(2,9),
+    type: parsed.type,
+    date: todayStr(),
+    category: parsed.category,
+    content: parsed.content,
+    amount: parsed.amount,
+    payment: "카드",
+    memo: memo,
+    createdAt: Date.now()
+  });
+  hashes.push(hash);
+  if(hashes.length > 100) hashes = hashes.slice(hashes.length - 100);
+  try{ localStorage.setItem(NOTIF_HASH_KEY, JSON.stringify(hashes)); }catch(e){}
+  currentMonth = startOfMonth(new Date());
+  saveTransactions();
+  render();
+  showToast("자동 등록됨: " + parsed.content + " " +
+    (parsed.type === "income" ? "+" : "-") + formatMoney(parsed.amount) +
+    " (" + parsed.category + ")");
+  return true;
+}
+function handleNotificationParams(){
+  var params;
+  try{ params = new URLSearchParams(window.location.search); }
+  catch(e){ return; }
+  var text = params.get("text");
+  if(!text) return;
+  var title = params.get("title") || "";
+  try{ history.replaceState(null, "", window.location.pathname); }catch(e){}
+  registerNotification(text, title);
+}
+
 document.getElementById("typeExpense").addEventListener("click", function(){ setType("expense"); });
 document.getElementById("typeIncome").addEventListener("click", function(){ setType("income"); });
 document.getElementById("prevMonth").addEventListener("click", function(){
@@ -444,6 +607,15 @@ document.getElementById("importFile").addEventListener("change", function(e){
   e.target.value = "";
 });
 document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
+document.getElementById("notifBtn").addEventListener("click", function(){
+  var el = document.getElementById("notifText");
+  var text = el.value.trim();
+  if(!text){ showToast("알림 내용을 먼저 붙여넣어 주세요.", true); el.focus(); return; }
+  if(registerNotification(text, "")) el.value = "";
+});
+document.getElementById("toast").addEventListener("click", function(){
+  this.className = "";
+});
 
 document.getElementById("txForm").addEventListener("submit", function(e){
   e.preventDefault();
@@ -481,6 +653,7 @@ document.getElementById("txForm").addEventListener("submit", function(e){
 
 resetForm();
 render();
+handleNotificationParams();
 </script>
 </body>
 </html>
