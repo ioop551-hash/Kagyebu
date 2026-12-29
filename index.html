@@ -283,8 +283,6 @@
         <input type="number" id="salChildren" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salFamily">기타 부양가족 수</label>
         <input type="number" id="salFamily" inputmode="numeric" min="0" step="1" value="0"></div>
-      <div class="field"><label for="salLong">장기근속수당 (월, 직접 입력)</label>
-        <input type="number" id="salLong" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salOvertime">시간외·야간·휴일수당 (월 평균)</label>
         <input type="number" id="salOvertime" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salSeollal">설 명절수당 월</label>
@@ -297,7 +295,7 @@
   <section>
     <h2>월별 지급 내역</h2>
     <div class="table-wrap" id="salaryTableArea"></div>
-    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산합니다. 장기근속·시간외 수당은 직접 입력한 값으로 계산합니다.</p>
+    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산합니다. 장기근속수당은 근속연수에 따라 자동 계산하고, 시간외 수당은 직접 입력한 값으로 계산합니다.</p>
   </section>
 </div>
 
@@ -776,6 +774,15 @@ function salaryLongevityRate(years){
   if(years < 20) return 0.07;
   return 0.08;
 }
+function salaryLongServiceAllowance(years){
+  // 경북대학교병원 보수규정 별표 4 장기근속수당 지급구분 (월 지급액)
+  if(years >= 25) return 130000;
+  if(years >= 20) return 110000;
+  if(years >= 15) return 80000;
+  if(years >= 10) return 60000;
+  if(years >= 5) return 50000;
+  return 0;
+}
 function salaryJeonggeunRate(years){
   if(years < 1) return 0;
   if(years >= 10) return 0.50;
@@ -830,7 +837,7 @@ function computeSalary(input){
       byeoljeong: salaryByeoljeong(grade, input.job),
       family: salaryFamilyAllowance(input),
       meal: SALARY_MEAL_ALLOWANCE,
-      longService: Math.max(0, Number(input.longService) || 0),
+      longService: salaryLongServiceAllowance(years),
       overtime: Math.max(0, Number(input.overtime) || 0),
       holiday: (month === Number(input.seollalMonth) ||
                 month === Number(input.chuseokMonth))
@@ -852,6 +859,7 @@ function computeSalary(input){
     civilGrade: SALARY_CIVIL_GRADE[grade] || null,
     standardBase: standardBase,
     longevity: longevity, base: base, months: months, annual: annual,
+    longServiceAllowance: salaryLongServiceAllowance(years),
     annualTotal: annualTotal, monthlyAverage: Math.round(annualTotal / 12)
   };
 }
@@ -859,7 +867,7 @@ function computeSalary(input){
 
 var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
 var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
-  "salSpouse","salChildren","salFamily","salLong","salOvertime",
+  "salSpouse","salChildren","salFamily","salOvertime",
   "salSeollal","salChuseok"];
 function salaryMonthOptions(selected){
   var html = "";
@@ -890,7 +898,6 @@ function readSalaryInput(){
     spouse: document.getElementById("salSpouse").checked,
     children: num("salChildren"),
     familyOthers: num("salFamily"),
-    longService: num("salLong"),
     overtime: num("salOvertime"),
     seollalMonth: num("salSeollal"),
     chuseokMonth: num("salChuseok")
@@ -915,7 +922,9 @@ function renderSalary(){
     " · 기본급 " + formatMoney(result.base);
   document.getElementById("salaryBasis").textContent =
     "기본급은 공무원 봉급표 기준입니다 (병원 4급=공무원 7급, 5급=공무원 8급, 2026년 봉급표). " +
-    "급식수당 매월 226,000원 고정, 특별상여금은 12월 기본급의 100% 고정입니다.";
+    "급식수당 매월 226,000원 고정, 특별상여금은 12월 기본급의 100% 고정입니다. " +
+    "장기근속수당은 근속연수 기준 월 5년 이상 50,000원, 10년 이상 60,000원, " +
+    "15년 이상 80,000원, 20년 이상 110,000원, 25년 이상 130,000원입니다.";
   document.getElementById("salGradeBasis").textContent = result.civilGrade
     ? "공무원 " + result.civilGrade + "급 기준"
     : "대응 공무원 급수 없음 (현행 표 유지)";
@@ -923,6 +932,8 @@ function renderSalary(){
   hint += input.excludeLongevity
     ? " · 근속가산 제외 대상이라 가산 없음"
     : " + 근속가산 " + formatMoney(result.longevity);
+  hint += "<br>장기근속수당 월 " + formatMoney(result.longServiceAllowance) +
+    " (근속연수 자동 반영)";
   if(input.grade === "6" || input.grade === "7"){
     hint += "<br>직급수당은 보수규정 별표에 6·7급 금액이 없어 0원으로 계산했어요.";
   }
@@ -955,10 +966,10 @@ function initSalary(){
   if(saved.grade) document.getElementById("salGrade").value = String(saved.grade);
   fillSalaryStepOptions(document.getElementById("salGrade").value,
     Number(saved.step) || 1);
-  ["salYears","salChildren","salFamily","salLong","salOvertime"]
+  ["salYears","salChildren","salFamily","salOvertime"]
     .forEach(function(id){
       var key = {salYears:"years",salChildren:"children",salFamily:"familyOthers",
-        salLong:"longService",salOvertime:"overtime"}[id];
+        salOvertime:"overtime"}[id];
       if(saved[key] != null) document.getElementById(id).value = saved[key];
     });
   if(saved.job) document.getElementById("salJob").value = saved.job;
