@@ -119,6 +119,12 @@
   .salary-total .value{font-size:30px;font-weight:800;color:var(--green-dark);margin-top:4px}
   .salary-total .avg{font-size:14px;color:var(--muted);margin-top:4px}
   .salary-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .salary-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .salary-stat{border:1px solid var(--line);border-radius:12px;padding:12px;
+    background:#f7faf8;text-align:center}
+  .salary-stat .label{font-size:13px;color:var(--muted);font-weight:700}
+  .salary-stat .value{font-size:24px;font-weight:800;color:var(--green-dark);margin-top:4px}
+  .salary-stat .note{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.45}
   .field-note{font-size:12px;color:var(--muted);margin-top:5px}
   .check-field{display:flex;align-items:center;gap:8px;padding:11px 12px;
     border:1px solid var(--line);border-radius:11px;font-size:14px;font-weight:600}
@@ -289,6 +295,18 @@
         <select id="salSeollal"></select></div>
       <div class="field"><label for="salChuseok">추석 명절수당 월</label>
         <select id="salChuseok"></select></div>
+    </div>
+    <div class="salary-stats">
+      <div class="salary-stat">
+        <div class="label">내 시급</div>
+        <div class="value" id="salaryHourly">0원</div>
+        <div class="note" id="salaryHourlyNote">월 고정급 ÷ 209시간</div>
+      </div>
+      <div class="salary-stat">
+        <div class="label">내 연차</div>
+        <div class="value" id="salaryAnnualLeave">11일</div>
+        <div class="note">공무원 연가 기준<br>1년 미만 11일 · 1년 이상 15일<br>3년 16일 · 4년 17일 · 5년 20일 · 6년 이상 21일</div>
+      </div>
     </div>
     <p class="hint" id="salaryHint"></p>
   </section>
@@ -783,6 +801,15 @@ function salaryLongServiceAllowance(years){
   if(years >= 5) return 50000;
   return 0;
 }
+function salaryAnnualLeaveDays(years){
+  // 국가공무원 복무규정 연가일수 (재직기간 기준)
+  if(years >= 6) return 21;
+  if(years >= 5) return 20;
+  if(years >= 4) return 17;
+  if(years >= 3) return 16;
+  if(years >= 1) return 15;
+  return 11;
+}
 function salaryJeonggeunRate(years){
   if(years < 1) return 0;
   if(years >= 10) return 0.50;
@@ -820,6 +847,15 @@ function computeSalary(input){
   var base = standardBase + longevity;
   var jinryo = {"3":270000,"4":257000,"5":244000,"6":235000,"7":233000}[grade] || 0;
   var jikgeup = {"3":145000,"4":140000,"5":120000}[grade] || 0;
+  var risk = 162000 + 50000;
+  var fitness = salaryFloor10(base * 0.03);
+  var byeoljeong = salaryByeoljeong(grade, input.job);
+  var family = salaryFamilyAllowance(input);
+  var longService = salaryLongServiceAllowance(years);
+  // 월 고정급: 기본급 + 매월 고정 수당 (정근·시간외·명절·대민·하계·특별상여금 제외)
+  var monthlyFixed = base + jinryo + jikgeup + risk + fitness + byeoljeong +
+    family + SALARY_MEAL_ALLOWANCE + longService;
+  var hourlyWage = Math.round(monthlyFixed / 209);
   var months = [];
   var annual = {};
   SALARY_COLUMNS.forEach(function(col){ annual[col[0]] = 0; });
@@ -832,12 +868,12 @@ function computeSalary(input){
         ? salaryFloor10(base * salaryJeonggeunRate(years)) : 0,
       jinryo: jinryo,
       jikgeup: jikgeup,
-      risk: 162000 + 50000,
-      fitness: salaryFloor10(base * 0.03),
-      byeoljeong: salaryByeoljeong(grade, input.job),
-      family: salaryFamilyAllowance(input),
+      risk: risk,
+      fitness: fitness,
+      byeoljeong: byeoljeong,
+      family: family,
       meal: SALARY_MEAL_ALLOWANCE,
-      longService: salaryLongServiceAllowance(years),
+      longService: longService,
       overtime: Math.max(0, Number(input.overtime) || 0),
       holiday: (month === Number(input.seollalMonth) ||
                 month === Number(input.chuseokMonth))
@@ -859,7 +895,9 @@ function computeSalary(input){
     civilGrade: SALARY_CIVIL_GRADE[grade] || null,
     standardBase: standardBase,
     longevity: longevity, base: base, months: months, annual: annual,
-    longServiceAllowance: salaryLongServiceAllowance(years),
+    longServiceAllowance: longService,
+    monthlyFixed: monthlyFixed, hourlyWage: hourlyWage,
+    annualLeaveDays: salaryAnnualLeaveDays(years),
     annualTotal: annualTotal, monthlyAverage: Math.round(annualTotal / 12)
   };
 }
@@ -928,12 +966,16 @@ function renderSalary(){
   document.getElementById("salGradeBasis").textContent = result.civilGrade
     ? "공무원 " + result.civilGrade + "급 기준"
     : "대응 공무원 급수 없음 (현행 표 유지)";
+  document.getElementById("salaryHourly").textContent =
+    formatMoney(result.hourlyWage);
+  document.getElementById("salaryHourlyNote").textContent =
+    "월 고정급 " + formatMoney(result.monthlyFixed) + " ÷ 209시간";
+  document.getElementById("salaryAnnualLeave").textContent =
+    result.annualLeaveDays + "일";
   var hint = "기준기본급 " + formatMoney(result.standardBase);
   hint += input.excludeLongevity
     ? " · 근속가산 제외 대상이라 가산 없음"
     : " + 근속가산 " + formatMoney(result.longevity);
-  hint += "<br>장기근속수당 월 " + formatMoney(result.longServiceAllowance) +
-    " (근속연수 자동 반영)";
   if(input.grade === "6" || input.grade === "7"){
     hint += "<br>직급수당은 보수규정 별표에 6·7급 금액이 없어 0원으로 계산했어요.";
   }
