@@ -283,16 +283,10 @@
         <input type="number" id="salChildren" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salFamily">기타 부양가족 수</label>
         <input type="number" id="salFamily" inputmode="numeric" min="0" step="1" value="0"></div>
-      <div class="field"><label for="salMeal">급식수당 (월, 직접 입력)</label>
-        <input type="number" id="salMeal" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salLong">장기근속수당 (월, 직접 입력)</label>
         <input type="number" id="salLong" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salOvertime">시간외·야간·휴일수당 (월 평균)</label>
         <input type="number" id="salOvertime" inputmode="numeric" min="0" step="1" value="0"></div>
-      <div class="field"><label for="salBonus">성과금 (직접 입력)</label>
-        <input type="number" id="salBonus" inputmode="numeric" min="0" step="1" value="0"></div>
-      <div class="field"><label for="salBonusMonth">성과금 지급 월</label>
-        <select id="salBonusMonth"></select></div>
       <div class="field"><label for="salSeollal">설 명절수당 월</label>
         <select id="salSeollal"></select></div>
       <div class="field"><label for="salChuseok">추석 명절수당 월</label>
@@ -303,7 +297,7 @@
   <section>
     <h2>월별 지급 내역</h2>
     <div class="table-wrap" id="salaryTableArea"></div>
-    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 급식·장기근속·시간외·성과금은 개인차가 커서 직접 입력한 값으로 계산합니다.</p>
+    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산합니다. 장기근속·시간외 수당은 직접 입력한 값으로 계산합니다.</p>
   </section>
 </div>
 
@@ -764,6 +758,7 @@ var SALARY_BASE_TABLE = {
   "6":[2133000,2147600,2168000,2194000,2226100,2264600,2309900,2367500,2456700,2542700,2624400,2705900,2783900,2859800,2932300,3002300,3070800,3134500,3197300,3257000,3313400,3367600,3419200,3468800,3516000,3558700,3595600,3631000,3665100,3698400,3731100],
   "7":[1816800,1833300,1856400,1886200,1923000,1961100,2005500,2086900,2163900,2239400,2311500,2384800,2455700,2524900,2591000,2654300,2714800,2773900,2832700,2886900,2939100,2989200,3037700,3082700,3127200,3168300,3202500,3236100,3268900,3300400,3330700]
 };
+var SALARY_MEAL_ALLOWANCE = 226000;
 var SALARY_CIVIL_GRADE = {"3":"6","4":"7","5":"8","6":"9","7":null};
 function salaryBaseTable(grade){
   return SALARY_BASE_TABLE[String(grade)] || SALARY_BASE_TABLE["5"];
@@ -771,8 +766,8 @@ function salaryBaseTable(grade){
 var SALARY_COLUMNS = [
   ["base","기본급"],["jeonggeun","정근수당"],["jinryo","진료지원"],["jikgeup","직급"],
   ["risk","위험·공공의료"],["fitness","체력단련"],["byeoljeong","별정"],["family","가족"],
-  ["mealLong","급식·장기근속"],["overtime","시간외 등"],["holiday","명절"],
-  ["daemin","대민지원"],["summer","하계휴가"],["bonus","성과금"]
+  ["meal","급식"],["longService","장기근속"],["overtime","시간외 등"],["holiday","명절"],
+  ["daemin","대민지원"],["summer","하계휴가"],["specialBonus","특별상여금"]
 ];
 function salaryLongevityRate(years){
   if(years < 5) return 0.02;
@@ -833,16 +828,15 @@ function computeSalary(input){
       fitness: Math.round(base * 0.03),
       byeoljeong: salaryByeoljeong(grade, input.job),
       family: salaryFamilyAllowance(input),
-      mealLong: Math.max(0, Number(input.meal) || 0) +
-        Math.max(0, Number(input.longService) || 0),
+      meal: SALARY_MEAL_ALLOWANCE,
+      longService: Math.max(0, Number(input.longService) || 0),
       overtime: Math.max(0, Number(input.overtime) || 0),
       holiday: (month === Number(input.seollalMonth) ||
                 month === Number(input.chuseokMonth))
         ? Math.round(base * 0.75) + 200000 : 0,
       daemin: (month === 4 || month === 10) ? 600000 : 0,
       summer: month === 6 ? Math.round(base * 0.50) : 0,
-      bonus: month === Number(input.bonusMonth)
-        ? Math.max(0, Number(input.bonus) || 0) : 0
+      specialBonus: month === 12 ? base : 0
     };
     row.total = SALARY_COLUMNS.reduce(function(sum, col){
       return sum + row[col[0]];
@@ -864,8 +858,8 @@ function computeSalary(input){
 
 var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
 var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
-  "salSpouse","salChildren","salFamily","salMeal","salLong","salOvertime",
-  "salBonus","salBonusMonth","salSeollal","salChuseok"];
+  "salSpouse","salChildren","salFamily","salLong","salOvertime",
+  "salSeollal","salChuseok"];
 function salaryMonthOptions(selected){
   var html = "";
   for(var m = 1; m <= 12; m++){
@@ -895,11 +889,8 @@ function readSalaryInput(){
     spouse: document.getElementById("salSpouse").checked,
     children: num("salChildren"),
     familyOthers: num("salFamily"),
-    meal: num("salMeal"),
     longService: num("salLong"),
     overtime: num("salOvertime"),
-    bonus: num("salBonus"),
-    bonusMonth: num("salBonusMonth"),
     seollalMonth: num("salSeollal"),
     chuseokMonth: num("salChuseok")
   };
@@ -922,7 +913,8 @@ function renderSalary(){
     "월평균 " + formatMoney(result.monthlyAverage) +
     " · 기본급 " + formatMoney(result.base);
   document.getElementById("salaryBasis").textContent =
-    "기본급은 공무원 봉급표 기준입니다 (병원 4급=공무원 7급, 5급=공무원 8급, 2026년 봉급표).";
+    "기본급은 공무원 봉급표 기준입니다 (병원 4급=공무원 7급, 5급=공무원 8급, 2026년 봉급표). " +
+    "급식수당 매월 226,000원 고정, 특별상여금은 12월 기본급의 100% 고정입니다.";
   document.getElementById("salGradeBasis").textContent = result.civilGrade
     ? "공무원 " + result.civilGrade + "급 기준"
     : "대응 공무원 급수 없음 (현행 표 유지)";
@@ -955,8 +947,6 @@ function renderSalary(){
 }
 function initSalary(){
   var saved = loadSalaryInput() || {};
-  document.getElementById("salBonusMonth").innerHTML =
-    salaryMonthOptions(Number(saved.bonusMonth) || 12);
   document.getElementById("salSeollal").innerHTML =
     salaryMonthOptions(Number(saved.seollalMonth) || 2);
   document.getElementById("salChuseok").innerHTML =
@@ -964,10 +954,10 @@ function initSalary(){
   if(saved.grade) document.getElementById("salGrade").value = String(saved.grade);
   fillSalaryStepOptions(document.getElementById("salGrade").value,
     Number(saved.step) || 1);
-  ["salYears","salChildren","salFamily","salMeal","salLong","salOvertime","salBonus"]
+  ["salYears","salChildren","salFamily","salLong","salOvertime"]
     .forEach(function(id){
       var key = {salYears:"years",salChildren:"children",salFamily:"familyOthers",
-        salMeal:"meal",salLong:"longService",salOvertime:"overtime",salBonus:"bonus"}[id];
+        salLong:"longService",salOvertime:"overtime"}[id];
       if(saved[key] != null) document.getElementById(id).value = saved[key];
     });
   if(saved.job) document.getElementById("salJob").value = saved.job;
