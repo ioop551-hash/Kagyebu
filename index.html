@@ -88,7 +88,7 @@
     opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity .25s,transform .25s;z-index:50}
   #toast.show{opacity:1;pointer-events:auto;transform:none}
   #toast.fail{background:#8c2f2f}
-  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;
+  .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px;
     background:#e7ede8;border-radius:14px;padding:5px}
   .tabs button{padding:12px;border:0;border-radius:10px;background:transparent;
     font-size:16px;font-weight:700;color:var(--muted);cursor:pointer}
@@ -114,6 +114,23 @@
   .big-content{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .big-sub{font-size:12px;color:var(--muted);margin-top:2px}
   .big-amount{font-weight:800;color:var(--expense);white-space:nowrap}
+  .salary-total{text-align:center;padding:8px 0 2px}
+  .salary-total .label{font-size:13px;color:var(--muted)}
+  .salary-total .value{font-size:30px;font-weight:800;color:var(--green-dark);margin-top:4px}
+  .salary-total .avg{font-size:14px;color:var(--muted);margin-top:4px}
+  .salary-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .check-field{display:flex;align-items:center;gap:8px;padding:11px 12px;
+    border:1px solid var(--line);border-radius:11px;font-size:14px;font-weight:600}
+  .check-field input{width:auto;margin:0}
+  .salary-table{min-width:1560px;font-size:13px}
+  .salary-table th,.salary-table td{text-align:right;white-space:nowrap;padding:9px 8px}
+  .salary-table th:first-child,.salary-table td:first-child{
+    position:sticky;left:0;background:#fff;text-align:left;font-weight:700;
+    box-shadow:1px 0 0 var(--line)}
+  .salary-table td.zero{color:#c3ccc6}
+  .salary-table td.month-total,.salary-table th.month-total{font-weight:800;color:var(--green-dark)}
+  .salary-table tr.annual td{background:#e7f4ec;font-weight:800}
+  .salary-table tr.annual td:first-child{background:#e7f4ec}
 </style>
 </head>
 <body>
@@ -125,6 +142,7 @@
 <nav class="tabs" aria-label="페이지 전환">
   <button type="button" id="tabRecord" class="active">기록</button>
   <button type="button" id="tabAnalysis">분석</button>
+  <button type="button" id="tabSalary">연봉</button>
 </nav>
 
 <section>
@@ -225,6 +243,69 @@
   </section>
 </div>
 
+
+<div id="pageSalary" hidden>
+  <section>
+    <h2>연봉 계산 (세전)</h2>
+    <div class="salary-total">
+      <div class="label">연간 세전 총액</div>
+      <div class="value" id="salaryAnnual">0원</div>
+      <div class="avg" id="salaryAvg"></div>
+    </div>
+    <p class="hint">세전 금액이며 소득세·연금 등 공제는 포함하지 않습니다.<br>
+    경북대학교병원 보수규정(2026.4.1 개정) 기준입니다.</p>
+  </section>
+  <section>
+    <h2>내 정보 입력</h2>
+    <div class="salary-form">
+      <div class="field"><label for="salGrade">급수</label>
+        <select id="salGrade">
+          <option value="3">3급</option><option value="4">4급</option>
+          <option value="5" selected>5급</option><option value="6">6급</option>
+          <option value="7">7급</option>
+        </select></div>
+      <div class="field"><label for="salStep">호봉</label>
+        <select id="salStep"></select></div>
+      <div class="field"><label for="salYears">근속연수 (년)</label>
+        <input type="number" id="salYears" inputmode="decimal" min="0" step="0.5" value="0"></div>
+      <div class="field"><label for="salJob">직종 (별정수당)</label>
+        <select id="salJob">
+          <option value="none">없음</option>
+          <option value="admin">행정</option>
+          <option value="medical">의료기사·간호사</option>
+          <option value="pharmacist">약사</option>
+        </select></div>
+      <label class="check-field"><input type="checkbox" id="salExclude"> 근속가산 제외 대상
+        (2016.3.1 이후 임용·사학연금)</label>
+      <label class="check-field"><input type="checkbox" id="salSpouse"> 배우자 있음 (가족수당)</label>
+      <div class="field"><label for="salChildren">자녀 수</label>
+        <input type="number" id="salChildren" inputmode="numeric" min="0" step="1" value="0"></div>
+      <div class="field"><label for="salFamily">기타 부양가족 수</label>
+        <input type="number" id="salFamily" inputmode="numeric" min="0" step="1" value="0"></div>
+      <div class="field"><label for="salMeal">급식수당 (월, 직접 입력)</label>
+        <input type="number" id="salMeal" inputmode="numeric" min="0" step="1" value="0"></div>
+      <div class="field"><label for="salLong">장기근속수당 (월, 직접 입력)</label>
+        <input type="number" id="salLong" inputmode="numeric" min="0" step="1" value="0"></div>
+      <div class="field"><label for="salOvertime">시간외·야간·휴일수당 (월 평균)</label>
+        <input type="number" id="salOvertime" inputmode="numeric" min="0" step="1" value="0"></div>
+      <div class="field"><label for="salBonus">성과금 (직접 입력)</label>
+        <input type="number" id="salBonus" inputmode="numeric" min="0" step="1" value="0"></div>
+      <div class="field"><label for="salBonusMonth">성과금 지급 월</label>
+        <select id="salBonusMonth"></select></div>
+      <div class="field"><label for="salSeollal">설 명절수당 월</label>
+        <select id="salSeollal"></select></div>
+      <div class="field"><label for="salChuseok">추석 명절수당 월</label>
+        <select id="salChuseok"></select></div>
+    </div>
+    <p class="hint" id="salaryHint"></p>
+  </section>
+  <section>
+    <h2>월별 지급 내역</h2>
+    <div class="table-wrap" id="salaryTableArea"></div>
+    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 급식·장기근속·시간외·성과금은 개인차가 커서 직접 입력한 값으로 계산합니다.</p>
+  </section>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -320,11 +401,12 @@ function render(){
   renderAnalysis();
 }
 function setPage(page){
-  var isAnalysis = page === "analysis";
-  document.getElementById("pageRecord").hidden = isAnalysis;
-  document.getElementById("pageAnalysis").hidden = !isAnalysis;
-  document.getElementById("tabRecord").className = isAnalysis ? "" : "active";
-  document.getElementById("tabAnalysis").className = isAnalysis ? "active" : "";
+  document.getElementById("pageRecord").hidden = page !== "record";
+  document.getElementById("pageAnalysis").hidden = page !== "analysis";
+  document.getElementById("pageSalary").hidden = page !== "salary";
+  document.getElementById("tabRecord").className = page === "record" ? "active" : "";
+  document.getElementById("tabAnalysis").className = page === "analysis" ? "active" : "";
+  document.getElementById("tabSalary").className = page === "salary" ? "active" : "";
   window.scrollTo({top:0});
 }
 function renderAnalysis(){
@@ -669,6 +751,227 @@ function hashNotification(text, title){
 }
 /* [parser-end] */
 
+
+/* [salary-start] 연봉 계산 (DOM 비의존, 단위 테스트 대상)
+   근거: 경북대학교병원 보수규정(2026.4.1 개정) 별표1 기본급표 및 수당 기준 */
+var SALARY_BASE_TABLE = {
+  "3":[2308700,2416100,2526800,2640000,2756600,2876400,2996600,3117100,3238000,3351400,3458900,3564800,3664400,3758500,3848900,3933600,4014400,4090900,4163400,4231500,4297200,4358400,4416700,4472000,4524400,4574000,4621100,4660600,4697500,4734100,4767900,4799800],
+  "4":[2173600,2237100,2307500,2385500,2480300,2591900,2704100,2817200,2924700,3027300,3124100,3219200,3309500,3395700,3478200,3556100,3631000,3702500,3770000,3834200,3895500,3953200,4009300,4062300,4112600,4160900,4201600,4239600,4276400,4311500,4344400],
+  "5":[2028200,2067600,2112500,2163100,2228500,2331300,2434400,2533700,2628300,2717900,2804500,2889200,2970500,3048400,3123100,3195300,3262600,3327800,3390600,3450300,3507400,3562200,3614300,3664600,3712400,3758700,3797300,3834500,3869700,3903700,3936800],
+  "6":[2000900,2017000,2039500,2068300,2104000,2146800,2197300,2287400,2373600,2456700,2535700,2614400,2689800,2763100,2833100,2900800,2967000,3028500,3089200,3146400,3201400,3253700,3303600,3351500,3397100,3438400,3474000,3508200,3541200,3573300,3604900],
+  "7":[1816800,1833300,1856400,1886200,1923000,1961100,2005500,2086900,2163900,2239400,2311500,2384800,2455700,2524900,2591000,2654300,2714800,2773900,2832700,2886900,2939100,2989200,3037700,3082700,3127200,3168300,3202500,3236100,3268900,3300400,3330700]
+};
+var SALARY_COLUMNS = [
+  ["base","기본급"],["jeonggeun","정근수당"],["jinryo","진료지원"],["jikgeup","직급"],
+  ["risk","위험·공공의료"],["fitness","체력단련"],["byeoljeong","별정"],["family","가족"],
+  ["mealLong","급식·장기근속"],["overtime","시간외 등"],["holiday","명절"],
+  ["daemin","대민지원"],["summer","하계휴가"],["bonus","성과금"]
+];
+function salaryLongevityRate(years){
+  if(years < 5) return 0.02;
+  if(years < 10) return 0.05;
+  if(years < 15) return 0.06;
+  if(years < 20) return 0.07;
+  return 0.08;
+}
+function salaryJeonggeunRate(years){
+  if(years < 1) return 0;
+  if(years >= 10) return 0.50;
+  return Math.floor(years) * 0.05;
+}
+function salaryFamilyAllowance(input){
+  var total = input.spouse ? 40000 : 0;
+  var children = Math.max(0, Math.floor(Number(input.children) || 0));
+  if(children >= 1) total += 30000;
+  if(children >= 2) total += 70000;
+  if(children >= 3) total += 110000 * (children - 2);
+  total += 20000 * Math.max(0, Math.floor(Number(input.familyOthers) || 0));
+  return total;
+}
+function salaryByeoljeong(grade, job){
+  if(job === "medical") return 70000;
+  if(job === "pharmacist") return 90000;
+  if(job === "admin"){
+    if(grade === "3" || grade === "4") return 70000;
+    if(grade === "5") return 55000;
+    if(grade === "6") return 52000;
+    if(grade === "7") return 37000;
+  }
+  return 0;
+}
+function computeSalary(input){
+  var grade = String(input.grade || "5");
+  var table = SALARY_BASE_TABLE[grade] || SALARY_BASE_TABLE["5"];
+  var step = Math.min(Math.max(1, Math.floor(Number(input.step) || 1)), table.length);
+  var years = Math.max(0, Number(input.years) || 0);
+  var standardBase = table[step - 1];
+  var longevity = input.excludeLongevity ? 0
+    : Math.round(standardBase * salaryLongevityRate(years));
+  var base = standardBase + longevity;
+  var jinryo = {"3":270000,"4":257000,"5":244000,"6":235000,"7":233000}[grade] || 0;
+  var jikgeup = {"3":145000,"4":140000,"5":120000}[grade] || 0;
+  var months = [];
+  var annual = {};
+  SALARY_COLUMNS.forEach(function(col){ annual[col[0]] = 0; });
+  var annualTotal = 0;
+  for(var month = 1; month <= 12; month++){
+    var row = {
+      month: month,
+      base: base,
+      jeonggeun: (month === 1 || month === 7)
+        ? Math.round(base * salaryJeonggeunRate(years)) : 0,
+      jinryo: jinryo,
+      jikgeup: jikgeup,
+      risk: 138000 + 50000,
+      fitness: Math.round(base * 0.03),
+      byeoljeong: salaryByeoljeong(grade, input.job),
+      family: salaryFamilyAllowance(input),
+      mealLong: Math.max(0, Number(input.meal) || 0) +
+        Math.max(0, Number(input.longService) || 0),
+      overtime: Math.max(0, Number(input.overtime) || 0),
+      holiday: (month === Number(input.seollalMonth) ||
+                month === Number(input.chuseokMonth))
+        ? Math.round(base * 0.75) + 200000 : 0,
+      daemin: (month === 4 || month === 10) ? 600000 : 0,
+      summer: month === 6 ? Math.round(base * 0.50) : 0,
+      bonus: month === Number(input.bonusMonth)
+        ? Math.max(0, Number(input.bonus) || 0) : 0
+    };
+    row.total = SALARY_COLUMNS.reduce(function(sum, col){
+      return sum + row[col[0]];
+    }, 0);
+    SALARY_COLUMNS.forEach(function(col){ annual[col[0]] += row[col[0]]; });
+    annualTotal += row.total;
+    months.push(row);
+  }
+  annual.total = annualTotal;
+  return {
+    grade: grade, step: step, standardBase: standardBase,
+    longevity: longevity, base: base, months: months, annual: annual,
+    annualTotal: annualTotal, monthlyAverage: Math.round(annualTotal / 12)
+  };
+}
+/* [salary-end] */
+
+var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
+var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
+  "salSpouse","salChildren","salFamily","salMeal","salLong","salOvertime",
+  "salBonus","salBonusMonth","salSeollal","salChuseok"];
+function salaryMonthOptions(selected){
+  var html = "";
+  for(var m = 1; m <= 12; m++){
+    html += '<option value="' + m + '"' + (m === selected ? " selected" : "") +
+      ">" + m + "월</option>";
+  }
+  return html;
+}
+function fillSalaryStepOptions(grade, selected){
+  var table = SALARY_BASE_TABLE[String(grade)] || SALARY_BASE_TABLE["5"];
+  var sel = document.getElementById("salStep");
+  var html = "";
+  for(var i = 1; i <= table.length; i++){
+    html += '<option value="' + i + '"' + (i === selected ? " selected" : "") +
+      ">" + i + "호봉</option>";
+  }
+  sel.innerHTML = html;
+}
+function readSalaryInput(){
+  function num(id){ return Number(document.getElementById(id).value) || 0; }
+  return {
+    grade: document.getElementById("salGrade").value,
+    step: num("salStep"),
+    years: num("salYears"),
+    job: document.getElementById("salJob").value,
+    excludeLongevity: document.getElementById("salExclude").checked,
+    spouse: document.getElementById("salSpouse").checked,
+    children: num("salChildren"),
+    familyOthers: num("salFamily"),
+    meal: num("salMeal"),
+    longService: num("salLong"),
+    overtime: num("salOvertime"),
+    bonus: num("salBonus"),
+    bonusMonth: num("salBonusMonth"),
+    seollalMonth: num("salSeollal"),
+    chuseokMonth: num("salChuseok")
+  };
+}
+function saveSalaryInput(input){
+  try{ localStorage.setItem(SALARY_STORAGE_KEY, JSON.stringify(input)); }catch(e){}
+}
+function loadSalaryInput(){
+  try{
+    var parsed = JSON.parse(localStorage.getItem(SALARY_STORAGE_KEY) || "null");
+    return parsed && typeof parsed === "object" ? parsed : null;
+  }catch(e){ return null; }
+}
+function renderSalary(){
+  var input = readSalaryInput();
+  saveSalaryInput(input);
+  var result = computeSalary(input);
+  document.getElementById("salaryAnnual").textContent = formatMoney(result.annualTotal);
+  document.getElementById("salaryAvg").textContent =
+    "월평균 " + formatMoney(result.monthlyAverage) +
+    " · 기본급 " + formatMoney(result.base);
+  var hint = "기준기본급 " + formatMoney(result.standardBase);
+  hint += input.excludeLongevity
+    ? " · 근속가산 제외 대상이라 가산 없음"
+    : " + 근속가산 " + formatMoney(result.longevity);
+  if(input.grade === "6" || input.grade === "7"){
+    hint += "<br>직급수당은 보수규정 별표에 6·7급 금액이 없어 0원으로 계산했어요.";
+  }
+  document.getElementById("salaryHint").innerHTML = hint;
+  function cell(value, cls){
+    return '<td class="' + (cls || "") + (value ? "" : " zero") + '">' +
+      (value ? Number(value).toLocaleString("ko-KR") : "-") + "</td>";
+  }
+  var head = "<tr><th>월</th>" + SALARY_COLUMNS.map(function(col){
+    return "<th>" + col[1] + "</th>";
+  }).join("") + '<th class="month-total">월 합계</th></tr>';
+  var body = result.months.map(function(row){
+    return "<tr><td>" + row.month + "월</td>" + SALARY_COLUMNS.map(function(col){
+      return cell(row[col[0]]);
+    }).join("") + cell(row.total, "month-total") + "</tr>";
+  }).join("");
+  var annualRow = '<tr class="annual"><td>연간 합계</td>' +
+    SALARY_COLUMNS.map(function(col){ return cell(result.annual[col[0]]); }).join("") +
+    cell(result.annual.total, "month-total") + "</tr>";
+  document.getElementById("salaryTableArea").innerHTML =
+    '<table class="salary-table"><thead>' + head + "</thead><tbody>" +
+    body + annualRow + "</tbody></table>";
+}
+function initSalary(){
+  var saved = loadSalaryInput() || {};
+  document.getElementById("salBonusMonth").innerHTML =
+    salaryMonthOptions(Number(saved.bonusMonth) || 12);
+  document.getElementById("salSeollal").innerHTML =
+    salaryMonthOptions(Number(saved.seollalMonth) || 2);
+  document.getElementById("salChuseok").innerHTML =
+    salaryMonthOptions(Number(saved.chuseokMonth) || 9);
+  if(saved.grade) document.getElementById("salGrade").value = String(saved.grade);
+  fillSalaryStepOptions(document.getElementById("salGrade").value,
+    Number(saved.step) || 1);
+  ["salYears","salChildren","salFamily","salMeal","salLong","salOvertime","salBonus"]
+    .forEach(function(id){
+      var key = {salYears:"years",salChildren:"children",salFamily:"familyOthers",
+        salMeal:"meal",salLong:"longService",salOvertime:"overtime",salBonus:"bonus"}[id];
+      if(saved[key] != null) document.getElementById(id).value = saved[key];
+    });
+  if(saved.job) document.getElementById("salJob").value = saved.job;
+  document.getElementById("salExclude").checked = !!saved.excludeLongevity;
+  document.getElementById("salSpouse").checked = !!saved.spouse;
+  SALARY_INPUT_IDS.forEach(function(id){
+    var el = document.getElementById(id);
+    el.addEventListener("input", renderSalary);
+    el.addEventListener("change", renderSalary);
+  });
+  document.getElementById("salGrade").addEventListener("change", function(){
+    var step = Number(document.getElementById("salStep").value) || 1;
+    fillSalaryStepOptions(this.value, step);
+    renderSalary();
+  });
+  renderSalary();
+}
+
 var toastTimer = null;
 function showToast(message, isFail){
   var el = document.getElementById("toast");
@@ -731,6 +1034,7 @@ function handleNotificationParams(){
 
 document.getElementById("tabRecord").addEventListener("click", function(){ setPage("record"); });
 document.getElementById("tabAnalysis").addEventListener("click", function(){ setPage("analysis"); });
+document.getElementById("tabSalary").addEventListener("click", function(){ setPage("salary"); });
 document.getElementById("typeExpense").addEventListener("click", function(){ setType("expense"); });
 document.getElementById("typeIncome").addEventListener("click", function(){ setType("income"); });
 document.getElementById("prevMonth").addEventListener("click", function(){
@@ -797,6 +1101,7 @@ document.getElementById("txForm").addEventListener("submit", function(e){
 
 resetForm();
 render();
+initSalary();
 handleNotificationParams();
 </script>
 </body>
