@@ -119,6 +119,7 @@
   .salary-total .value{font-size:30px;font-weight:800;color:var(--green-dark);margin-top:4px}
   .salary-total .avg{font-size:14px;color:var(--muted);margin-top:4px}
   .salary-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field-note{font-size:12px;color:var(--muted);margin-top:5px}
   .check-field{display:flex;align-items:center;gap:8px;padding:11px 12px;
     border:1px solid var(--line);border-radius:11px;font-size:14px;font-weight:600}
   .check-field input{width:auto;margin:0}
@@ -253,17 +254,22 @@
       <div class="avg" id="salaryAvg"></div>
     </div>
     <p class="hint">세전 금액이며 소득세·연금 등 공제는 포함하지 않습니다.<br>
-    경북대학교병원 보수규정(2026.4.1 개정) 기준입니다.</p>
+    <span id="salaryBasis"></span></p>
   </section>
   <section>
     <h2>내 정보 입력</h2>
     <div class="salary-form">
+      <div class="field"><label for="salYear">봉급표 연도</label>
+        <select id="salYear">
+          <option value="2025" selected>2025년 (현행 병원 기본급표)</option>
+          <option value="2026">2026년 (공무원 봉급표)</option>
+        </select></div>
       <div class="field"><label for="salGrade">급수</label>
         <select id="salGrade">
           <option value="3">3급</option><option value="4">4급</option>
           <option value="5" selected>5급</option><option value="6">6급</option>
           <option value="7">7급</option>
-        </select></div>
+        </select><div class="field-note" id="salGradeBasis"></div></div>
       <div class="field"><label for="salStep">호봉</label>
         <select id="salStep"></select></div>
       <div class="field"><label for="salYears">근속연수 (년)</label>
@@ -753,7 +759,9 @@ function hashNotification(text, title){
 
 
 /* [salary-start] 연봉 계산 (DOM 비의존, 단위 테스트 대상)
-   근거: 경북대학교병원 보수규정(2026.4.1 개정) 별표1 기본급표 및 수당 기준 */
+   근거: 경북대학교병원 보수규정(2026.4.1 개정) 별표1 기본급표 및 수당 기준.
+   별표1 기본급표는 2025년 공무원 봉급표와 동일하며 대응은
+   병원 3급=공무원 6급, 4급=7급, 5급=8급, 6급=9급이다. */
 var SALARY_BASE_TABLE = {
   "3":[2308700,2416100,2526800,2640000,2756600,2876400,2996600,3117100,3238000,3351400,3458900,3564800,3664400,3758500,3848900,3933600,4014400,4090900,4163400,4231500,4297200,4358400,4416700,4472000,4524400,4574000,4621100,4660600,4697500,4734100,4767900,4799800],
   "4":[2173600,2237100,2307500,2385500,2480300,2591900,2704100,2817200,2924700,3027300,3124100,3219200,3309500,3395700,3478200,3556100,3631000,3702500,3770000,3834200,3895500,3953200,4009300,4062300,4112600,4160900,4201600,4239600,4276400,4311500,4344400],
@@ -761,6 +769,20 @@ var SALARY_BASE_TABLE = {
   "6":[2000900,2017000,2039500,2068300,2104000,2146800,2197300,2287400,2373600,2456700,2535700,2614400,2689800,2763100,2833100,2900800,2967000,3028500,3089200,3146400,3201400,3253700,3303600,3351500,3397100,3438400,3474000,3508200,3541200,3573300,3604900],
   "7":[1816800,1833300,1856400,1886200,1923000,1961100,2005500,2086900,2163900,2239400,2311500,2384800,2455700,2524900,2591000,2654300,2714800,2773900,2832700,2886900,2939100,2989200,3037700,3082700,3127200,3168300,3202500,3236100,3268900,3300400,3330700]
 };
+var SALARY_CIVIL_GRADE = {"3":"6","4":"7","5":"8","6":"9","7":null};
+/* 2026년 공무원 봉급표 (병원 3급←공무원 6급, 4급←7급, 5급←8급, 6급←9급).
+   병원 7급은 대응 공무원 급수가 없어 현행(2025년) 표를 유지한다. */
+var SALARY_BASE_TABLE_2026 = {
+  "3":[2389500,2500700,2615200,2732400,2853100,2977100,3101500,3226200,3351300,3468700,3580000,3689600,3792700,3890000,3983600,4071300,4154900,4234100,4309100,4379600,4447600,4511500,4571300,4628500,4682800,4734100,4782800,4823700,4861900,4899800,4934800,4967800],
+  "4":[2317100,2367900,2423800,2485200,2567100,2682600,2798700,2915800,3027100,3133300,3233400,3331900,3425300,3514500,3599900,3680600,3758100,3832100,3902000,3968400,4031800,4091600,4149600,4204500,4256500,4306500,4348700,4388000,4426100,4462400,4496500],
+  "5":[2162100,2195700,2233800,2276600,2331700,2412900,2519600,2622400,2720300,2813000,2902700,2990300,3074500,3155100,3232400,3307100,3376800,3444300,3509300,3571100,3630200,3686900,3740800,3792900,3842300,3890300,3930200,3968700,4005100,4040300,4074600],
+  "6":[2133000,2147600,2168000,2194000,2226100,2264600,2309900,2367500,2456700,2542700,2624400,2705900,2783900,2859800,2932300,3002300,3070800,3134500,3197300,3257000,3313400,3367600,3419200,3468800,3516000,3558700,3595600,3631000,3665100,3698400,3731100],
+  "7":SALARY_BASE_TABLE["7"]
+};
+function salaryBaseTable(year, grade){
+  var tables = String(year) === "2026" ? SALARY_BASE_TABLE_2026 : SALARY_BASE_TABLE;
+  return tables[String(grade)] || tables["5"];
+}
 var SALARY_COLUMNS = [
   ["base","기본급"],["jeonggeun","정근수당"],["jinryo","진료지원"],["jikgeup","직급"],
   ["risk","위험·공공의료"],["fitness","체력단련"],["byeoljeong","별정"],["family","가족"],
@@ -801,7 +823,8 @@ function salaryByeoljeong(grade, job){
 }
 function computeSalary(input){
   var grade = String(input.grade || "5");
-  var table = SALARY_BASE_TABLE[grade] || SALARY_BASE_TABLE["5"];
+  var year = String(input.year) === "2026" ? "2026" : "2025";
+  var table = salaryBaseTable(year, grade);
   var step = Math.min(Math.max(1, Math.floor(Number(input.step) || 1)), table.length);
   var years = Math.max(0, Number(input.years) || 0);
   var standardBase = table[step - 1];
@@ -846,7 +869,9 @@ function computeSalary(input){
   }
   annual.total = annualTotal;
   return {
-    grade: grade, step: step, standardBase: standardBase,
+    grade: grade, step: step, year: year,
+    civilGrade: SALARY_CIVIL_GRADE[grade] || null,
+    standardBase: standardBase,
     longevity: longevity, base: base, months: months, annual: annual,
     annualTotal: annualTotal, monthlyAverage: Math.round(annualTotal / 12)
   };
@@ -854,7 +879,7 @@ function computeSalary(input){
 /* [salary-end] */
 
 var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
-var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
+var SALARY_INPUT_IDS = ["salYear","salGrade","salStep","salYears","salJob","salExclude",
   "salSpouse","salChildren","salFamily","salMeal","salLong","salOvertime",
   "salBonus","salBonusMonth","salSeollal","salChuseok"];
 function salaryMonthOptions(selected){
@@ -865,8 +890,8 @@ function salaryMonthOptions(selected){
   }
   return html;
 }
-function fillSalaryStepOptions(grade, selected){
-  var table = SALARY_BASE_TABLE[String(grade)] || SALARY_BASE_TABLE["5"];
+function fillSalaryStepOptions(grade, selected, year){
+  var table = salaryBaseTable(year, grade);
   var sel = document.getElementById("salStep");
   var html = "";
   for(var i = 1; i <= table.length; i++){
@@ -878,6 +903,7 @@ function fillSalaryStepOptions(grade, selected){
 function readSalaryInput(){
   function num(id){ return Number(document.getElementById(id).value) || 0; }
   return {
+    year: document.getElementById("salYear").value,
     grade: document.getElementById("salGrade").value,
     step: num("salStep"),
     years: num("salYears"),
@@ -912,6 +938,14 @@ function renderSalary(){
   document.getElementById("salaryAvg").textContent =
     "월평균 " + formatMoney(result.monthlyAverage) +
     " · 기본급 " + formatMoney(result.base);
+  document.getElementById("salaryBasis").textContent =
+    "기본급은 공무원 봉급표 기준입니다 (병원 4급=공무원 7급, 5급=공무원 8급). " +
+    (result.year === "2026"
+      ? "2026년 공무원 봉급표로 계산 중이며, 병원 7급은 대응 공무원 급수가 없어 현행 표를 유지합니다."
+      : "현행 병원 기본급표는 2025년 공무원 봉급표와 동일합니다.");
+  document.getElementById("salGradeBasis").textContent = result.civilGrade
+    ? "공무원 " + result.civilGrade + "급 기준"
+    : "대응 공무원 급수 없음 (현행 표 유지)";
   var hint = "기준기본급 " + formatMoney(result.standardBase);
   hint += input.excludeLongevity
     ? " · 근속가산 제외 대상이라 가산 없음"
@@ -947,9 +981,10 @@ function initSalary(){
     salaryMonthOptions(Number(saved.seollalMonth) || 2);
   document.getElementById("salChuseok").innerHTML =
     salaryMonthOptions(Number(saved.chuseokMonth) || 9);
+  if(String(saved.year) === "2026") document.getElementById("salYear").value = "2026";
   if(saved.grade) document.getElementById("salGrade").value = String(saved.grade);
   fillSalaryStepOptions(document.getElementById("salGrade").value,
-    Number(saved.step) || 1);
+    Number(saved.step) || 1, document.getElementById("salYear").value);
   ["salYears","salChildren","salFamily","salMeal","salLong","salOvertime","salBonus"]
     .forEach(function(id){
       var key = {salYears:"years",salChildren:"children",salFamily:"familyOthers",
@@ -964,10 +999,13 @@ function initSalary(){
     el.addEventListener("input", renderSalary);
     el.addEventListener("change", renderSalary);
   });
-  document.getElementById("salGrade").addEventListener("change", function(){
-    var step = Number(document.getElementById("salStep").value) || 1;
-    fillSalaryStepOptions(this.value, step);
-    renderSalary();
+  ["salGrade","salYear"].forEach(function(id){
+    document.getElementById(id).addEventListener("change", function(){
+      var step = Number(document.getElementById("salStep").value) || 1;
+      fillSalaryStepOptions(document.getElementById("salGrade").value, step,
+        document.getElementById("salYear").value);
+      renderSalary();
+    });
   });
   renderSalary();
 }
