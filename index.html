@@ -300,7 +300,7 @@
       <div class="salary-stat">
         <div class="label">내 시급</div>
         <div class="value" id="salaryHourly">0원</div>
-        <div class="note" id="salaryHourlyNote">월 고정급 ÷ 209시간</div>
+        <div class="note" id="salaryHourlyNote">통상임금 ÷ 209시간 (상여·명절·정근 등 연 정기지급 포함)</div>
       </div>
       <div class="salary-stat">
         <div class="label">내 연차</div>
@@ -852,10 +852,22 @@ function computeSalary(input){
   var byeoljeong = salaryByeoljeong(grade, input.job);
   var family = salaryFamilyAllowance(input);
   var longService = salaryLongServiceAllowance(years);
-  // 월 고정급: 기본급 + 매월 고정 수당 (정근·시간외·명절·대민·하계·특별상여금 제외)
+  // 통상임금 (2024.12.19 대법원 전원합의체 판결로 고정성 요건 제외):
+  // 월 통상임금 = 매월 고정급 + (연간 정기지급 합계 ÷ 12)
+  // 매월 고정급: 기본급 + 매월 고정 수당 (가족수당은 부양가족 수에 따라
+  // 달라지므로 제외, 시간외 등 변동 항목 제외)
   var monthlyFixed = base + jinryo + jikgeup + risk + fitness + byeoljeong +
-    family + SALARY_MEAL_ALLOWANCE + longService;
-  var hourlyWage = Math.round(monthlyFixed / 209);
+    SALARY_MEAL_ALLOWANCE + longService;
+  // 연간 정기지급: 특별상여금 + 명절수당 연 2회 + 정근수당 연 2회
+  // + 하계휴가수당 + 대민지원수당 연 2회
+  var annualRegular = salaryFloor10(base) +
+    (salaryFloor10(base * 0.75) + 200000) * 2 +
+    salaryFloor10(base * salaryJeonggeunRate(years)) * 2 +
+    salaryFloor10(base * 0.50) +
+    600000 * 2;
+  var monthlyRegular = Math.round(annualRegular / 12);
+  var monthlyOrdinary = monthlyFixed + monthlyRegular;
+  var hourlyWage = Math.round(monthlyOrdinary / 209);
   var months = [];
   var annual = {};
   SALARY_COLUMNS.forEach(function(col){ annual[col[0]] = 0; });
@@ -896,7 +908,9 @@ function computeSalary(input){
     standardBase: standardBase,
     longevity: longevity, base: base, months: months, annual: annual,
     longServiceAllowance: longService,
-    monthlyFixed: monthlyFixed, hourlyWage: hourlyWage,
+    monthlyFixed: monthlyFixed, annualRegular: annualRegular,
+    monthlyRegular: monthlyRegular, monthlyOrdinary: monthlyOrdinary,
+    hourlyWage: hourlyWage,
     annualLeaveDays: salaryAnnualLeaveDays(years),
     annualTotal: annualTotal, monthlyAverage: Math.round(annualTotal / 12)
   };
@@ -969,7 +983,10 @@ function renderSalary(){
   document.getElementById("salaryHourly").textContent =
     formatMoney(result.hourlyWage);
   document.getElementById("salaryHourlyNote").textContent =
-    "월 고정급 " + formatMoney(result.monthlyFixed) + " ÷ 209시간";
+    "통상임금 " + formatMoney(result.monthlyOrdinary) + " ÷ 209시간 " +
+    "(월 고정급 " + formatMoney(result.monthlyFixed) +
+    " + 상여·명절·정근 등 연 정기지급 월 환산 " +
+    formatMoney(result.monthlyRegular) + ")";
   document.getElementById("salaryAnnualLeave").textContent =
     result.annualLeaveDays + "일";
   var hint = "기준기본급 " + formatMoney(result.standardBase);
