@@ -131,6 +131,9 @@
   .salary-stat .sub-value{font-size:20px;font-weight:800;color:var(--green-dark);margin-top:4px}
   .salary-stat .divider{border-top:1px solid var(--line);margin:10px 0}
   .field-note{font-size:12px;color:var(--muted);margin-top:5px}
+  .overtime-result{display:flex;align-items:center;justify-content:space-between;
+    gap:8px;margin-top:8px;font-size:14px;font-weight:700}
+  .overtime-result strong{color:var(--green-dark);white-space:nowrap}
   .check-field{display:flex;align-items:center;gap:8px;padding:11px 12px;
     border:1px solid var(--line);border-radius:11px;font-size:14px;font-weight:600}
   .check-field input{width:auto;margin:0}
@@ -314,8 +317,10 @@
         <input type="number" id="salChildren" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salFamily">기타 부양가족 수</label>
         <input type="number" id="salFamily" inputmode="numeric" min="0" step="1" value="0"></div>
-      <div class="field"><label for="salOvertime">시간외·야간·휴일수당 (월 평균)</label>
-        <input type="number" id="salOvertime" inputmode="numeric" min="0" step="1" value="0"></div>
+      <div class="field"><label for="salOvertimeHours">연간 시간외근무 시간</label>
+        <input type="number" id="salOvertimeHours" inputmode="decimal" min="0" step="1" value="0">
+        <div class="overtime-result"><span>시간외수당</span>
+          <strong id="salaryOvertimeAllowance">0원</strong></div></div>
       <div class="field"><label for="salPromotionMonth">승급 월 (호봉 +1)</label>
         <select id="salPromotionMonth"></select></div>
     </div>
@@ -972,6 +977,13 @@ function computeSalary(input){
   // 예상 연차수당 (연차 미사용 시): 통상시급(반올림 전) × 8시간 × 연차일수
   var annualLeaveAllowance =
     Math.round(monthlyOrdinary / 209 * 8 * annualLeaveDays);
+  // 시간외수당: 통상시급(반올림 전) × 1.5 × 연간 시간외근무 시간.
+  // 월별 표에는 월평균을 넣고 반올림 오차는 12월에 조정한다.
+  var overtimeHours = Math.max(0, Number(input.overtimeHours) || 0);
+  var overtimeAllowance =
+    Math.round(monthlyOrdinary / 209 * 1.5 * overtimeHours);
+  var overtimeMonthly = Math.round(overtimeAllowance / 12);
+  var overtimeDecember = overtimeAllowance - overtimeMonthly * 11;
   // 복지포인트: 기본 600,000원 + 근속연수×15,000원 + 미혼(배우자 없음) 50,000원
   var welfarePoints = 600000 + years * 15000 + (input.spouse ? 0 : 50000);
   var months = [];
@@ -998,7 +1010,7 @@ function computeSalary(input){
       family: family,
       meal: SALARY_MEAL_ALLOWANCE,
       longService: longService,
-      overtime: Math.max(0, Number(input.overtime) || 0),
+      overtime: month === 12 ? overtimeDecember : overtimeMonthly,
       holiday: (month === 2 || month === 9)
         ? salaryFloor10(monthBase * 0.75) + 200000 : 0,
       daemin: (month === 4 || month === 10) ? 600000 : 0,
@@ -1046,6 +1058,9 @@ function computeSalary(input){
     hourlyWage: hourlyWage,
     annualLeaveDays: annualLeaveDays,
     annualLeaveAllowance: annualLeaveAllowance,
+    overtimeHours: overtimeHours,
+    overtimeAllowance: overtimeAllowance,
+    overtimeMonthly: overtimeMonthly,
     welfarePoints: welfarePoints,
     annualTotal: annualTotal, monthlyAverage: Math.round(annualTotal / 12)
   };
@@ -1054,7 +1069,7 @@ function computeSalary(input){
 
 var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
 var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
-  "salSpouse","salChildren","salFamily","salOvertime",
+  "salSpouse","salChildren","salFamily","salOvertimeHours",
   "salPromotionMonth"];
 function salaryMonthOptions(selected){
   var html = '<option value="0"' + (!selected ? " selected" : "") +
@@ -1086,7 +1101,7 @@ function readSalaryInput(){
     spouse: document.getElementById("salSpouse").checked,
     children: num("salChildren"),
     familyOthers: num("salFamily"),
-    overtime: num("salOvertime"),
+    overtimeHours: num("salOvertimeHours"),
     promotionMonth: num("salPromotionMonth")
   };
 }
@@ -1108,6 +1123,8 @@ function renderSalary(){
     formatMoney(result.hourlyWage);
   document.getElementById("salaryWelfarePoints").textContent =
     formatMoney(result.welfarePoints);
+  document.getElementById("salaryOvertimeAllowance").textContent =
+    formatMoney(result.overtimeAllowance);
   document.getElementById("salaryLeaveAllowance").textContent =
     formatMoney(result.annualLeaveAllowance);
   document.getElementById("salaryAnnualLeave").textContent =
@@ -1153,10 +1170,10 @@ function initSalary(){
   if(saved.grade) document.getElementById("salGrade").value = String(saved.grade);
   fillSalaryStepOptions(document.getElementById("salGrade").value,
     Number(saved.step) || 1);
-  ["salYears","salChildren","salFamily","salOvertime"]
+  ["salYears","salChildren","salFamily","salOvertimeHours"]
     .forEach(function(id){
       var key = {salYears:"years",salChildren:"children",salFamily:"familyOthers",
-        salOvertime:"overtime"}[id];
+        salOvertimeHours:"overtimeHours"}[id];
       if(saved[key] != null) document.getElementById(id).value = saved[key];
     });
   if(saved.job) document.getElementById("salJob").value = saved.job;
