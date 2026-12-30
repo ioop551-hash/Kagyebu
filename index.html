@@ -131,7 +131,7 @@
   .check-field{display:flex;align-items:center;gap:8px;padding:11px 12px;
     border:1px solid var(--line);border-radius:11px;font-size:14px;font-weight:600}
   .check-field input{width:auto;margin:0}
-  .salary-table{min-width:1560px;font-size:13px}
+  .salary-table{min-width:1700px;font-size:13px}
   .salary-table th,.salary-table td{text-align:right;white-space:nowrap;padding:9px 8px}
   .salary-table th:first-child,.salary-table td:first-child{
     position:sticky;left:0;background:#fff;text-align:left;font-weight:700;
@@ -293,10 +293,8 @@
         <input type="number" id="salFamily" inputmode="numeric" min="0" step="1" value="0"></div>
       <div class="field"><label for="salOvertime">시간외·야간·휴일수당 (월 평균)</label>
         <input type="number" id="salOvertime" inputmode="numeric" min="0" step="1" value="0"></div>
-      <div class="field"><label for="salSeollal">설 명절수당 월</label>
-        <select id="salSeollal"></select></div>
-      <div class="field"><label for="salChuseok">추석 명절수당 월</label>
-        <select id="salChuseok"></select></div>
+      <div class="field"><label for="salPromotionMonth">승급 월 (호봉 +1)</label>
+        <select id="salPromotionMonth"></select></div>
     </div>
     <div class="salary-stats">
       <div class="salary-stat">
@@ -319,7 +317,7 @@
   <section>
     <h2>월별 지급 내역</h2>
     <div class="table-wrap" id="salaryTableArea"></div>
-    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산합니다. 장기근속수당은 근속연수에 따라 자동 계산하고, 시간외 수당은 직접 입력한 값으로 계산합니다.</p>
+    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 명절수당은 설 2월·추석 9월 고정, 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산합니다. 1~10월은 2026년 봉급표로 받고, 11월에 2027년 예상 봉급표와의 차액(임금인상 소급분)을 한 번에 받는 것으로 계산합니다. 장기근속수당은 근속연수에 따라 자동 계산하고, 시간외 수당은 직접 입력한 값으로 계산합니다.</p>
   </section>
 </div>
 
@@ -770,8 +768,12 @@ function hashNotification(text, title){
 
 
 /* [salary-start] 연봉 계산 (DOM 비의존, 단위 테스트 대상)
-   기본급은 공무원 봉급표(2026년) 기준: 병원 3급=공무원 6급, 4급=7급,
-   5급=8급, 6급=9급. 병원 7급은 대응 공무원 급수가 없어 현행 병원 표 유지.
+   2027년 예상 기준. 기본급은 공무원 봉급표 연동: 병원 3급=공무원 6급,
+   4급=7급, 5급=8급, 6급=9급. 아래 표는 2026년 봉급표이고, 2027년
+   예상표는 여기에 인상률을 적용해 생성한다. 1~10월은 2026년 표로
+   지급받고 11월에 차액(임금인상 소급분)을 받으며, 11~12월은 2027년
+   예상표로 지급받는다. 병원 7급은 대응 공무원 급수가 없어 현행 병원
+   표에 공통 인상률만 적용한다.
    수당 기준은 경북대학교병원 보수규정(2026.4.1 개정). */
 var SALARY_BASE_TABLE = {
   "3":[2389500,2500700,2615200,2732400,2853100,2977100,3101500,3226200,3351300,3468700,3580000,3689600,3792700,3890000,3983600,4071300,4154900,4234100,4309100,4379600,4447600,4511500,4571300,4628500,4682800,4734100,4782800,4823700,4861900,4899800,4934800,4967800],
@@ -785,11 +787,31 @@ var SALARY_CIVIL_GRADE = {"3":"6","4":"7","5":"8","6":"9","7":null};
 function salaryBaseTable(grade){
   return SALARY_BASE_TABLE[String(grade)] || SALARY_BASE_TABLE["5"];
 }
+// 2027년 예상 공무원 봉급표: 2026년 표 × 1.039 (보수 인상률 3.9% 확정).
+// 공무원 7~9급 저호봉은 추가 인상이 있어 1호봉 +2.0%p(총 5.9%)에서
+// 호봉이 오를수록 선형으로 줄어, 7급 5호봉·8급 6호봉·9급 8호봉부터는
+// 공통 3.9%만 적용한다. 예상 금액은 100원 단위 반올림.
+var SALARY_2027_COMMON_RATE = 0.039;
+var SALARY_2027_EXTRA_CUTOFF = {"4":5, "5":6, "6":8}; // 병원 급수별 추가 인상 종료 호봉
+function salary2027Rate(grade, step){
+  var cutoff = SALARY_2027_EXTRA_CUTOFF[String(grade)];
+  var extra = 0;
+  if(cutoff && step < cutoff){
+    extra = 0.02 * (cutoff - step) / (cutoff - 1);
+  }
+  return SALARY_2027_COMMON_RATE + extra;
+}
+function salaryExpected2027Base(grade, step){
+  var table = salaryBaseTable(grade);
+  var s = Math.min(Math.max(1, Math.floor(Number(step) || 1)), table.length);
+  return Math.round(table[s - 1] * (1 + salary2027Rate(grade, s)) / 100) * 100;
+}
 var SALARY_COLUMNS = [
   ["base","기본급"],["jeonggeun","정근수당"],["jinryo","진료지원"],["jikgeup","직급"],
   ["risk","위험·공공의료"],["fitness","체력단련"],["byeoljeong","의료·별정"],["family","가족"],
   ["meal","급식"],["longService","장기근속"],["overtime","시간외 등"],["holiday","명절"],
-  ["daemin","대민지원"],["summer","하계휴가"],["specialBonus","특별상여금"]
+  ["daemin","대민지원"],["summer","하계휴가"],["retro","임금인상 소급분"],
+  ["specialBonus","특별상여금"]
 ];
 function salaryLongevityRate(years){
   if(years < 5) return 0.02;
@@ -847,21 +869,57 @@ function computeSalary(input){
   var table = salaryBaseTable(grade);
   var step = Math.min(Math.max(1, Math.floor(Number(input.step) || 1)), table.length);
   var years = Math.max(0, Number(input.years) || 0);
-  var standardBase = table[step - 1];
-  var longevity = input.excludeLongevity ? 0
-    : salaryFloor10(standardBase * salaryLongevityRate(years));
-  var base = standardBase + longevity;
+  var promotionMonth = Math.floor(Number(input.promotionMonth) || 0);
+  if(promotionMonth < 1 || promotionMonth > 12) promotionMonth = 0;
+  function stepForMonth(month){
+    var s = step + (promotionMonth && month >= promotionMonth ? 1 : 0);
+    return Math.min(s, table.length);
+  }
+  // 특정 호봉·봉급표 연도 기준 기본급 (기준기본급 + 근속가산기본급)
+  function baseFor(stepValue, use2027){
+    var standard = use2027
+      ? salaryExpected2027Base(grade, stepValue)
+      : table[stepValue - 1];
+    var longevity = input.excludeLongevity ? 0
+      : salaryFloor10(standard * salaryLongevityRate(years));
+    return {standard: standard, longevity: longevity, base: standard + longevity};
+  }
   var jinryo = {"3":270000,"4":257000,"5":244000,"6":235000,"7":233000}[grade] || 0;
   var jikgeup = {"3":145000,"4":140000,"5":120000}[grade] || 0;
   var risk = 162000 + 50000;
-  var fitness = salaryFloor10(base * 0.03);
   var byeoljeong = salaryByeoljeong(grade, input.job);
   var family = salaryFamilyAllowance(input);
   var longService = salaryLongServiceAllowance(years);
+  // 임금인상 소급분: 1~10월을 2027년 예상표로 다시 계산한 값과
+  // 실제 지급된 2026년 표 기준 값의 차액 합계. 기본급 차액과
+  // 기본급 연동 항목(체력단련 매월, 정근 1·7월, 명절 2·9월의 75%
+  // 부분, 하계휴가 6월) 차액을 포함한다. 승급 시점도 각 달 호봉에 반영.
+  var retroAmount = 0;
+  for(var m = 1; m <= 10; m++){
+    var s = stepForMonth(m);
+    var paid = baseFor(s, false).base;
+    var expected = baseFor(s, true).base;
+    retroAmount += expected - paid;
+    retroAmount += salaryFloor10(expected * 0.03) - salaryFloor10(paid * 0.03);
+    if(m === 1 || m === 7){
+      retroAmount += salaryFloor10(expected * salaryJeonggeunRate(years)) -
+        salaryFloor10(paid * salaryJeonggeunRate(years));
+    }
+    if(m === 2 || m === 9){
+      retroAmount += salaryFloor10(expected * 0.75) - salaryFloor10(paid * 0.75);
+    }
+    if(m === 6){
+      retroAmount += salaryFloor10(expected * 0.50) - salaryFloor10(paid * 0.50);
+    }
+  }
   // 통상임금 (2024.12.19 대법원 전원합의체 판결로 고정성 요건 제외):
+  // 소급 후인 2027년 예상표 기준(12월 호봉)으로 계산.
   // 월 통상임금 = 매월 고정급 + (연간 정기지급 합계 ÷ 12)
   // 매월 고정급: 기본급 + 매월 고정 수당 (가족수당은 부양가족 수에 따라
   // 달라지므로 제외, 시간외 등 변동 항목 제외)
+  var december = baseFor(stepForMonth(12), true);
+  var base = december.base;
+  var fitness = salaryFloor10(base * 0.03);
   var monthlyFixed = base + jinryo + jikgeup + risk + fitness + byeoljeong +
     SALARY_MEAL_ALLOWANCE + longService;
   // 연간 정기지급: 특별상여금 + 명절수당 연 2회 + 정근수당 연 2회
@@ -883,26 +941,30 @@ function computeSalary(input){
   SALARY_COLUMNS.forEach(function(col){ annual[col[0]] = 0; });
   var annualTotal = 0;
   for(var month = 1; month <= 12; month++){
+    var monthStep = stepForMonth(month);
+    // 1~10월은 2026년 표, 11~12월은 2027년 예상표로 지급
+    var monthBase = baseFor(monthStep, month >= 11).base;
     var row = {
       month: month,
-      base: base,
+      step: monthStep,
+      base: monthBase,
       jeonggeun: (month === 1 || month === 7)
-        ? salaryFloor10(base * salaryJeonggeunRate(years)) : 0,
+        ? salaryFloor10(monthBase * salaryJeonggeunRate(years)) : 0,
       jinryo: jinryo,
       jikgeup: jikgeup,
       risk: risk,
-      fitness: fitness,
+      fitness: salaryFloor10(monthBase * 0.03),
       byeoljeong: byeoljeong,
       family: family,
       meal: SALARY_MEAL_ALLOWANCE,
       longService: longService,
       overtime: Math.max(0, Number(input.overtime) || 0),
-      holiday: (month === Number(input.seollalMonth) ||
-                month === Number(input.chuseokMonth))
-        ? salaryFloor10(base * 0.75) + 200000 : 0,
+      holiday: (month === 2 || month === 9)
+        ? salaryFloor10(monthBase * 0.75) + 200000 : 0,
       daemin: (month === 4 || month === 10) ? 600000 : 0,
-      summer: month === 6 ? salaryFloor10(base * 0.50) : 0,
-      specialBonus: month === 12 ? salaryFloor10(base) : 0
+      summer: month === 6 ? salaryFloor10(monthBase * 0.50) : 0,
+      retro: month === 11 ? retroAmount : 0,
+      specialBonus: month === 12 ? salaryFloor10(monthBase) : 0
     };
     row.total = SALARY_COLUMNS.reduce(function(sum, col){
       return sum + row[col[0]];
@@ -913,10 +975,17 @@ function computeSalary(input){
   }
   annual.total = annualTotal;
   return {
-    grade: grade, step: step,
+    grade: grade, step: step, finalStep: stepForMonth(12),
+    promotionMonth: promotionMonth,
     civilGrade: SALARY_CIVIL_GRADE[grade] || null,
-    standardBase: standardBase,
-    longevity: longevity, base: base, months: months, annual: annual,
+    standardBase: december.standard,
+    standardBase2026: table[step - 1],
+    standardBase2027: salaryExpected2027Base(grade, step),
+    longevity: december.longevity, base: base,
+    base2026: baseFor(step, false).base,
+    base2027: baseFor(step, true).base,
+    retroAmount: retroAmount,
+    months: months, annual: annual,
     longServiceAllowance: longService,
     monthlyFixed: monthlyFixed, annualRegular: annualRegular,
     monthlyRegular: monthlyRegular, monthlyOrdinary: monthlyOrdinary,
@@ -931,9 +1000,10 @@ function computeSalary(input){
 var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
 var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
   "salSpouse","salChildren","salFamily","salOvertime",
-  "salSeollal","salChuseok"];
+  "salPromotionMonth"];
 function salaryMonthOptions(selected){
-  var html = "";
+  var html = '<option value="0"' + (!selected ? " selected" : "") +
+    ">없음</option>";
   for(var m = 1; m <= 12; m++){
     html += '<option value="' + m + '"' + (m === selected ? " selected" : "") +
       ">" + m + "월</option>";
@@ -962,8 +1032,7 @@ function readSalaryInput(){
     children: num("salChildren"),
     familyOthers: num("salFamily"),
     overtime: num("salOvertime"),
-    seollalMonth: num("salSeollal"),
-    chuseokMonth: num("salChuseok")
+    promotionMonth: num("salPromotionMonth")
   };
 }
 function saveSalaryInput(input){
@@ -982,10 +1051,14 @@ function renderSalary(){
   document.getElementById("salaryAnnual").textContent = formatMoney(result.annualTotal);
   document.getElementById("salaryAvg").textContent =
     "월평균 " + formatMoney(result.monthlyAverage) +
-    " · 기본급 " + formatMoney(result.base);
+    " · 기본급 1~10월 " + formatMoney(result.base2026) +
+    " → 11월부터 " + formatMoney(result.base2027) +
+    " · 11월 소급분 " + formatMoney(result.retroAmount);
   document.getElementById("salaryBasis").textContent =
-    "기본급은 공무원 봉급표 기준입니다 (병원 4급=공무원 7급, 5급=공무원 8급, 2026년 봉급표). " +
-    "급식수당 매월 226,000원 고정, 특별상여금은 12월 기본급의 100% 고정입니다. " +
+    "2027년 예상 기준입니다. 기본급은 공무원 봉급표 연동(병원 4급=공무원 7급, 5급=공무원 8급)이며, " +
+    "1~10월은 2026년 봉급표로 받고 11월에 임금인상 소급분을 한 번에 받는 것으로 계산합니다. " +
+    "2027년 예상표는 인상률 3.9%(공무원 7~9급 저호봉은 추가 인상)를 적용한 예상 금액입니다. " +
+    "명절수당은 설 2월·추석 9월 고정, 급식수당 매월 226,000원 고정, 특별상여금은 12월 기본급의 100% 고정입니다. " +
     "장기근속수당은 근속연수 기준 월 5년 이상 50,000원, 10년 이상 60,000원, " +
     "15년 이상 80,000원, 20년 이상 110,000원, 25년 이상 130,000원입니다.";
   document.getElementById("salGradeBasis").textContent = result.civilGrade
@@ -1004,10 +1077,15 @@ function renderSalary(){
     "연차 미사용 시 · 통상시급×8시간×" + result.annualLeaveDays + "일";
   document.getElementById("salaryAnnualLeave").textContent =
     result.annualLeaveDays + "일";
-  var hint = "기준기본급 " + formatMoney(result.standardBase);
+  var hint = "기준기본급 2026년 표 " + formatMoney(result.standardBase2026) +
+    " → 2027년 예상표 " + formatMoney(result.standardBase2027);
   hint += input.excludeLongevity
     ? " · 근속가산 제외 대상이라 가산 없음"
-    : " + 근속가산 " + formatMoney(result.longevity);
+    : " · 근속가산 포함";
+  hint += result.promotionMonth
+    ? "<br>" + result.promotionMonth + "월부터 " + result.finalStep +
+      "호봉으로 승급 반영 (그 전은 " + result.step + "호봉)"
+    : "<br>승급 없음 (" + result.step + "호봉 유지)";
   if(input.grade === "6" || input.grade === "7"){
     hint += "<br>직급수당은 보수규정 별표에 6·7급 금액이 없어 0원으로 계산했어요.";
   }
@@ -1033,10 +1111,8 @@ function renderSalary(){
 }
 function initSalary(){
   var saved = loadSalaryInput() || {};
-  document.getElementById("salSeollal").innerHTML =
-    salaryMonthOptions(Number(saved.seollalMonth) || 2);
-  document.getElementById("salChuseok").innerHTML =
-    salaryMonthOptions(Number(saved.chuseokMonth) || 9);
+  document.getElementById("salPromotionMonth").innerHTML =
+    salaryMonthOptions(Number(saved.promotionMonth) || 0);
   if(saved.grade) document.getElementById("salGrade").value = String(saved.grade);
   fillSalaryStepOptions(document.getElementById("salGrade").value,
     Number(saved.step) || 1);
