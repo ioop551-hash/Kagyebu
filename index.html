@@ -317,7 +317,7 @@
   <section>
     <h2>월별 지급 내역</h2>
     <div class="table-wrap" id="salaryTableArea"></div>
-    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 명절수당은 설 2월·추석 9월 고정, 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산합니다. 1~10월은 2026년 봉급표로 받고, 11월에 2027년 예상 봉급표와의 차액(임금인상 소급분)을 한 번에 받는 것으로 계산합니다. 장기근속수당은 근속연수에 따라 자동 계산하고, 시간외 수당은 직접 입력한 값으로 계산합니다.</p>
+    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 명절수당은 설 2월·추석 9월 고정, 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산하고, 예상 연차수당(연차 미사용 시)도 12월에 합쳐서 계산합니다. 1~10월은 2026년 봉급표로 받고, 11월에 2027년 예상 봉급표와의 차액(임금인상 소급분)을 한 번에 받는 것으로 계산합니다. 장기근속수당은 근속연수에 따라 자동 계산하고, 시간외 수당은 직접 입력한 값으로 계산합니다.</p>
   </section>
 </div>
 
@@ -811,7 +811,7 @@ var SALARY_COLUMNS = [
   ["risk","위험·공공의료"],["fitness","체력단련"],["byeoljeong","의료·별정"],["family","가족"],
   ["meal","급식"],["longService","장기근속"],["overtime","시간외 등"],["holiday","명절"],
   ["daemin","대민지원"],["summer","하계휴가"],["retro","임금인상 소급분"],
-  ["specialBonus","특별상여금"]
+  ["specialBonus","특별상여금"],["leaveAllowance","연차수당"]
 ];
 function salaryLongevityRate(years){
   if(years < 5) return 0.02;
@@ -964,7 +964,9 @@ function computeSalary(input){
       daemin: (month === 4 || month === 10) ? 600000 : 0,
       summer: month === 6 ? salaryFloor10(monthBase * 0.50) : 0,
       retro: month === 11 ? retroAmount : 0,
-      specialBonus: month === 12 ? salaryFloor10(monthBase) : 0
+      specialBonus: month === 12 ? salaryFloor10(monthBase) : 0,
+      // 예상 연차수당(연차 미사용 시)은 12월에 전액 지급되는 것으로 합산
+      leaveAllowance: month === 12 ? annualLeaveAllowance : 0
     };
     row.total = SALARY_COLUMNS.reduce(function(sum, col){
       return sum + row[col[0]];
@@ -1053,12 +1055,14 @@ function renderSalary(){
     "월평균 " + formatMoney(result.monthlyAverage) +
     " · 기본급 1~10월 " + formatMoney(result.base2026) +
     " → 11월부터 " + formatMoney(result.base2027) +
-    " · 11월 소급분 " + formatMoney(result.retroAmount);
+    " · 11월 소급분 " + formatMoney(result.retroAmount) +
+    " · 연차수당 " + formatMoney(result.annualLeaveAllowance) + " 포함";
   document.getElementById("salaryBasis").textContent =
     "2027년 예상 기준입니다. 기본급은 공무원 봉급표 연동(병원 4급=공무원 7급, 5급=공무원 8급)이며, " +
     "1~10월은 2026년 봉급표로 받고 11월에 임금인상 소급분을 한 번에 받는 것으로 계산합니다. " +
     "2027년 예상표는 인상률 3.9%(공무원 7~9급 저호봉은 추가 인상)를 적용한 예상 금액입니다. " +
     "명절수당은 설 2월·추석 9월 고정, 급식수당 매월 226,000원 고정, 특별상여금은 12월 기본급의 100% 고정입니다. " +
+    "예상 연차수당(연차 미사용 시)은 12월에 전액 받는 것으로 연간 총액에 포함했습니다. " +
     "장기근속수당은 근속연수 기준 월 5년 이상 50,000원, 10년 이상 60,000원, " +
     "15년 이상 80,000원, 20년 이상 110,000원, 25년 이상 130,000원입니다.";
   document.getElementById("salGradeBasis").textContent = result.civilGrade
