@@ -121,6 +121,10 @@
   .salary-total{text-align:center;padding:8px 0 2px}
   .salary-total .label{font-size:13px;color:var(--muted)}
   .salary-total .value{font-size:38px;font-weight:800;color:var(--green-dark);margin-top:4px}
+  .salary-years{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+  .salary-years button{padding:11px 4px;border:1px solid var(--line);border-radius:11px;
+    background:#fff;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
+  .salary-years button.active{background:var(--green);border-color:var(--green);color:#fff}
   .salary-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .salary-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
   .salary-stat{border:1px solid var(--line);border-radius:12px;padding:12px;
@@ -285,6 +289,12 @@
 <div id="pageSalary" hidden>
   <section>
     <h2>연봉 계산 (세전)</h2>
+    <div class="salary-years" id="salaryYears" aria-label="연도 선택">
+      <button type="button" data-year="2027" class="active">2027</button>
+      <button type="button" data-year="2028">2028</button>
+      <button type="button" data-year="2029">2029</button>
+      <button type="button" data-year="2030">2030</button>
+    </div>
     <div class="salary-total">
       <div class="label">연간 세전 총액</div>
       <div class="value" id="salaryAnnual">0원</div>
@@ -323,6 +333,8 @@
           <strong id="salaryOvertimeAllowance">0원</strong></div></div>
       <div class="field"><label for="salPromotionMonth">승급 월 (호봉 +1)</label>
         <select id="salPromotionMonth"></select></div>
+      <div class="field"><label for="salIncreaseRate">인상률 (%)</label>
+        <input type="number" id="salIncreaseRate" inputmode="decimal" min="0" step="0.1" value="3.5"></div>
     </div>
     <div class="salary-stats">
       <div class="salary-stat">
@@ -798,13 +810,16 @@ function hashNotification(text, title){
 
 
 /* [salary-start] 연봉 계산 (DOM 비의존, 단위 테스트 대상)
-   2027년 예상 기준. 기본급은 공무원 봉급표 연동: 병원 3급=공무원 6급,
-   4급=7급, 5급=8급, 6급=9급. 아래 표는 2026년 봉급표이고, 2027년
-   예상표는 여기에 인상률을 적용해 생성한다. 1~10월은 2026년 표로
-   지급받고 11월에 차액(임금인상 소급분)을 받으며, 11~12월은 2027년
-   예상표로 지급받는다. 병원 7급은 대응 공무원 급수가 없어 현행 병원
-   표에 공통 인상률만 적용한다.
-   수당 기준은 경북대학교병원 보수규정(2026.4.1 개정). */
+   기본급은 공무원 봉급표 연동: 병원 3급=공무원 6급, 4급=7급,
+   5급=8급, 6급=9급. 아래 표는 2026년 봉급표이고, 2027년 예상표는
+   여기에 3.9%(7~9급 저호봉 추가 인상 포함)를 적용해 생성한다.
+   2028년 이후 예상표는 전년도 표에 입력 인상률을 매년 복리로
+   적용한다. 선택 연도의 1~10월은 전년도 표로 지급받고 11월에
+   차액(임금인상 소급분)을 받으며, 11~12월은 해당 연도 표로
+   지급받는다. 급수·호봉·근속연수 입력값은 2027년 기준이며,
+   선택 연도가 뒤로 갈수록 호봉과 근속연수가 함께 오른다.
+   병원 7급은 대응 공무원 급수가 없어 현행 병원 표에 공통
+   인상률만 적용한다. 수당 기준은 경북대학교병원 보수규정(2026.4.1 개정). */
 var SALARY_BASE_TABLE = {
   "3":[2389500,2500700,2615200,2732400,2853100,2977100,3101500,3226200,3351300,3468700,3580000,3689600,3792700,3890000,3983600,4071300,4154900,4234100,4309100,4379600,4447600,4511500,4571300,4628500,4682800,4734100,4782800,4823700,4861900,4899800,4934800,4967800],
   "4":[2317100,2367900,2423800,2485200,2567100,2682600,2798700,2915800,3027100,3133300,3233400,3331900,3425300,3514500,3599900,3680600,3758100,3832100,3902000,3968400,4031800,4091600,4149600,4204500,4256500,4306500,4348700,4388000,4426100,4462400,4496500],
@@ -835,6 +850,21 @@ function salaryExpected2027Base(grade, step){
   var table = salaryBaseTable(grade);
   var s = Math.min(Math.max(1, Math.floor(Number(step) || 1)), table.length);
   return Math.round(table[s - 1] * (1 + salary2027Rate(grade, s)) / 100) * 100;
+}
+// 특정 연도 봉급표의 기준기본급. 2028년 이후는 2027년 예상표에
+// 입력 인상률(%)을 매년 복리로 적용하고, 해마다 100원 단위 반올림한다.
+function salaryStandardBase(grade, step, year, increaseRate){
+  var table = salaryBaseTable(grade);
+  var s = Math.min(Math.max(1, Math.floor(Number(step) || 1)), table.length);
+  var y = Math.floor(Number(year) || 2027);
+  if(y <= 2026) return table[s - 1];
+  var amount = salaryExpected2027Base(grade, s);
+  var rate = Number(increaseRate);
+  if(!isFinite(rate)) rate = 3.5;
+  for(var yy = 2028; yy <= y; yy++){
+    amount = Math.round(amount * (1 + rate / 100) / 100) * 100;
+  }
+  return amount;
 }
 // 월별 표 열: 매월 받는 100만원 아래 수당(정근수당 제외)은
 // '각종수당'(misc) 하나로 묶어 표시하고, 항목별 금액은 페이지 맨 아래
@@ -906,8 +936,18 @@ function salaryFloor10(value){ return Math.floor(value / 10) * 10; }
 function computeSalary(input){
   var grade = String(input.grade || "5");
   var table = salaryBaseTable(grade);
-  var step = Math.min(Math.max(1, Math.floor(Number(input.step) || 1)), table.length);
-  var years = Math.max(0, Number(input.years) || 0);
+  var year = Math.floor(Number(input.year) || 2027);
+  if(year < 2027) year = 2027;
+  if(year > 2030) year = 2030;
+  var yearOffset = year - 2027;
+  var increaseRate = Number(input.increaseRate);
+  if(!isFinite(increaseRate)) increaseRate = 3.5;
+  // 급수·호봉·근속연수 입력값은 2027년 기준. 선택 연도가 뒤로 갈수록
+  // 호봉과 근속연수가 함께 오른다.
+  var inputStep = Math.min(Math.max(1, Math.floor(Number(input.step) || 1)),
+    table.length);
+  var step = Math.min(inputStep + yearOffset, table.length);
+  var years = Math.max(0, Number(input.years) || 0) + yearOffset;
   var promotionMonth = Math.floor(Number(input.promotionMonth) || 0);
   if(promotionMonth < 1 || promotionMonth > 12) promotionMonth = 0;
   function stepForMonth(month){
@@ -915,10 +955,9 @@ function computeSalary(input){
     return Math.min(s, table.length);
   }
   // 특정 호봉·봉급표 연도 기준 기본급 (기준기본급 + 근속가산기본급)
-  function baseFor(stepValue, use2027){
-    var standard = use2027
-      ? salaryExpected2027Base(grade, stepValue)
-      : table[stepValue - 1];
+  function baseFor(stepValue, tableYear){
+    var standard = salaryStandardBase(grade, stepValue, tableYear,
+      increaseRate);
     var longevity = input.excludeLongevity ? 0
       : salaryFloor10(standard * salaryLongevityRate(years));
     return {standard: standard, longevity: longevity, base: standard + longevity};
@@ -931,15 +970,15 @@ function computeSalary(input){
   var byeoljeong = salaryByeoljeong(grade, input.job);
   var family = salaryFamilyAllowance(input);
   var longService = salaryLongServiceAllowance(years);
-  // 임금인상 소급분: 1~10월을 2027년 예상표로 다시 계산한 값과
-  // 실제 지급된 2026년 표 기준 값의 차액 합계. 기본급 차액과
+  // 임금인상 소급분: 1~10월을 해당 연도 표로 다시 계산한 값과
+  // 실제 지급된 전년도 표 기준 값의 차액 합계. 기본급 차액과
   // 기본급 연동 항목(체력단련 매월, 정근 1·7월, 명절 2·9월의 75%
   // 부분, 하계휴가 6월) 차액을 포함한다. 승급 시점도 각 달 호봉에 반영.
   var retroAmount = 0;
   for(var m = 1; m <= 10; m++){
     var s = stepForMonth(m);
-    var paid = baseFor(s, false).base;
-    var expected = baseFor(s, true).base;
+    var paid = baseFor(s, year - 1).base;
+    var expected = baseFor(s, year).base;
     retroAmount += expected - paid;
     retroAmount += salaryFloor10(expected * 0.03) - salaryFloor10(paid * 0.03);
     if(m === 1 || m === 7){
@@ -954,11 +993,11 @@ function computeSalary(input){
     }
   }
   // 통상임금 (2024.12.19 대법원 전원합의체 판결로 고정성 요건 제외):
-  // 소급 후인 2027년 예상표 기준(12월 호봉)으로 계산.
+  // 소급 후인 해당 연도 표 기준(12월 호봉)으로 계산.
   // 월 통상임금 = 매월 고정급 + (연간 정기지급 합계 ÷ 12)
   // 매월 고정급: 기본급 + 매월 고정 수당 (가족수당은 부양가족 수에 따라
   // 달라지므로 제외, 시간외 등 변동 항목 제외)
-  var december = baseFor(stepForMonth(12), true);
+  var december = baseFor(stepForMonth(12), year);
   var base = december.base;
   var fitness = salaryFloor10(base * 0.03);
   var monthlyFixed = base + jinryo + jikgeup + risk + fitness + byeoljeong +
@@ -992,8 +1031,8 @@ function computeSalary(input){
   var annualTotal = 0;
   for(var month = 1; month <= 12; month++){
     var monthStep = stepForMonth(month);
-    // 1~10월은 2026년 표, 11~12월은 2027년 예상표로 지급
-    var monthBase = baseFor(monthStep, month >= 11).base;
+    // 1~10월은 전년도 표, 11~12월은 해당 연도 표로 지급
+    var monthBase = baseFor(monthStep, month >= 11 ? year : year - 1).base;
     var row = {
       month: month,
       step: monthStep,
@@ -1040,15 +1079,22 @@ function computeSalary(input){
       january: months[0][item[0]], november: months[10][item[0]]};
   });
   return {
-    grade: grade, step: step, finalStep: stepForMonth(12),
+    grade: grade, year: year, increaseRate: increaseRate,
+    step: step, inputStep: inputStep, years: years,
+    finalStep: stepForMonth(12),
     promotionMonth: promotionMonth,
     civilGrade: SALARY_CIVIL_GRADE[grade] || null,
     standardBase: december.standard,
+    standardBasePrevious: salaryStandardBase(grade, step, year - 1,
+      increaseRate),
+    standardBaseCurrent: salaryStandardBase(grade, step, year, increaseRate),
     standardBase2026: table[step - 1],
     standardBase2027: salaryExpected2027Base(grade, step),
     longevity: december.longevity, base: base,
-    base2026: baseFor(step, false).base,
-    base2027: baseFor(step, true).base,
+    basePrevious: baseFor(step, year - 1).base,
+    baseCurrent: baseFor(step, year).base,
+    base2026: baseFor(step, 2026).base,
+    base2027: baseFor(step, 2027).base,
     retroAmount: retroAmount,
     months: months, annual: annual, miscBreakdown: miscBreakdown,
     miscJanuary: months[0].misc, miscNovember: months[10].misc,
@@ -1068,9 +1114,10 @@ function computeSalary(input){
 /* [salary-end] */
 
 var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
+var salarySelectedYear = 2027;
 var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
   "salSpouse","salChildren","salFamily","salOvertimeHours",
-  "salPromotionMonth"];
+  "salPromotionMonth","salIncreaseRate"];
 function salaryMonthOptions(selected){
   var html = '<option value="0"' + (!selected ? " selected" : "") +
     ">없음</option>";
@@ -1102,7 +1149,9 @@ function readSalaryInput(){
     children: num("salChildren"),
     familyOthers: num("salFamily"),
     overtimeHours: num("salOvertimeHours"),
-    promotionMonth: num("salPromotionMonth")
+    promotionMonth: num("salPromotionMonth"),
+    year: salarySelectedYear,
+    increaseRate: num("salIncreaseRate")
   };
 }
 function saveSalaryInput(input){
@@ -1117,6 +1166,10 @@ function loadSalaryInput(){
 function renderSalary(){
   var input = readSalaryInput();
   saveSalaryInput(input);
+  document.querySelectorAll("#salaryYears button").forEach(function(btn){
+    btn.className = Number(btn.getAttribute("data-year")) === salarySelectedYear
+      ? "active" : "";
+  });
   var result = computeSalary(input);
   document.getElementById("salaryAnnual").textContent = formatMoney(result.annualTotal);
   document.getElementById("salaryHourly").textContent =
@@ -1165,6 +1218,11 @@ function renderSalary(){
 }
 function initSalary(){
   var saved = loadSalaryInput() || {};
+  salarySelectedYear = [2027,2028,2029,2030].indexOf(Number(saved.year)) >= 0
+    ? Number(saved.year) : 2027;
+  if(saved.increaseRate != null){
+    document.getElementById("salIncreaseRate").value = saved.increaseRate;
+  }
   document.getElementById("salPromotionMonth").innerHTML =
     salaryMonthOptions(Number(saved.promotionMonth) || 0);
   if(saved.grade) document.getElementById("salGrade").value = String(saved.grade);
@@ -1184,6 +1242,12 @@ function initSalary(){
     var el = document.getElementById(id);
     el.addEventListener("input", renderSalary);
     el.addEventListener("change", renderSalary);
+  });
+  document.querySelectorAll("#salaryYears button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      salarySelectedYear = Number(btn.getAttribute("data-year")) || 2027;
+      renderSalary();
+    });
   });
   ["salGrade"].forEach(function(id){
     document.getElementById(id).addEventListener("change", function(){
