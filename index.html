@@ -295,7 +295,7 @@
           <option value="3">3급</option><option value="4">4급</option>
           <option value="5" selected>5급</option><option value="6">6급</option>
           <option value="7">7급</option>
-        </select><div class="field-note" id="salGradeBasis"></div></div>
+        </select></div>
       <div class="field"><label for="salStep">호봉</label>
         <select id="salStep"></select></div>
       <div class="field"><label for="salYears">근속연수 (년)</label>
@@ -323,23 +323,18 @@
       <div class="salary-stat">
         <div class="label">내 시급</div>
         <div class="value" id="salaryHourly">0원</div>
-        <div class="note" id="salaryHourlyNote">통상임금 ÷ 209시간 (상여·명절·정근 등 연 정기지급 포함)</div>
         <div class="divider"></div>
         <div class="label">복지포인트</div>
         <div class="sub-value" id="salaryWelfarePoints">0원</div>
-        <div class="note" id="salaryWelfarePointsNote">기본 600,000원 + 근속 0년×15,000원 + 미혼 50,000원</div>
       </div>
       <div class="salary-stat">
         <div class="label">예상 연차수당</div>
         <div class="sub-value" id="salaryLeaveAllowance">0원</div>
-        <div class="note" id="salaryLeaveAllowanceNote">연차 미사용 시 · 통상시급×8시간×11일</div>
         <div class="divider"></div>
         <div class="label">내 연차</div>
         <div class="value" id="salaryAnnualLeave">11일</div>
-        <div class="note">공무원 연가 기준<br>1년 미만 11일 · 1년 이상 15일<br>3년 16일 · 4년 17일 · 5년 20일 · 6년 이상 21일</div>
       </div>
     </div>
-    <p class="hint" id="salaryHint"></p>
   </section>
   <section>
     <h2>월별 지급 내역</h2>
@@ -1109,40 +1104,14 @@ function renderSalary(){
   saveSalaryInput(input);
   var result = computeSalary(input);
   document.getElementById("salaryAnnual").textContent = formatMoney(result.annualTotal);
-  document.getElementById("salGradeBasis").textContent = result.civilGrade
-    ? "공무원 " + result.civilGrade + "급 기준"
-    : "대응 공무원 급수 없음 (현행 표 유지)";
   document.getElementById("salaryHourly").textContent =
     formatMoney(result.hourlyWage);
-  document.getElementById("salaryHourlyNote").textContent =
-    "통상임금 " + formatMoney(result.monthlyOrdinary) + " ÷ 209시간 " +
-    "(월 고정급 " + formatMoney(result.monthlyFixed) +
-    " + 상여·명절·정근 등 연 정기지급 월 환산 " +
-    formatMoney(result.monthlyRegular) + ")";
   document.getElementById("salaryWelfarePoints").textContent =
     formatMoney(result.welfarePoints);
-  document.getElementById("salaryWelfarePointsNote").textContent =
-    "기본 600,000원 + 근속 " + (Number(input.years) || 0) + "년×15,000원" +
-    (input.spouse ? " · 배우자 있어 미혼 추가 없음" : " + 미혼 50,000원");
   document.getElementById("salaryLeaveAllowance").textContent =
     formatMoney(result.annualLeaveAllowance);
-  document.getElementById("salaryLeaveAllowanceNote").textContent =
-    "연차 미사용 시 · 통상시급×8시간×" + result.annualLeaveDays + "일";
   document.getElementById("salaryAnnualLeave").textContent =
     result.annualLeaveDays + "일";
-  var hint = "기준기본급 2026년 표 " + formatMoney(result.standardBase2026) +
-    " → 2027년 예상표 " + formatMoney(result.standardBase2027);
-  hint += input.excludeLongevity
-    ? " · 근속가산 제외 대상이라 가산 없음"
-    : " · 근속가산 포함";
-  hint += result.promotionMonth
-    ? "<br>" + result.promotionMonth + "월부터 " + result.finalStep +
-      "호봉으로 승급 반영 (그 전은 " + result.step + "호봉)"
-    : "<br>승급 없음 (" + result.step + "호봉 유지)";
-  if(input.grade === "6" || input.grade === "7"){
-    hint += "<br>직급수당은 보수규정 별표에 6·7급 금액이 없어 0원으로 계산했어요.";
-  }
-  document.getElementById("salaryHint").innerHTML = hint;
   function cell(value, cls){
     return '<td class="' + (cls || "") + (value ? "" : " zero") + '">' +
       (value ? Number(value).toLocaleString("ko-KR") : "-") + "</td>";
