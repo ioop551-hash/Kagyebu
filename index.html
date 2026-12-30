@@ -324,6 +324,10 @@
         <div class="label">내 시급</div>
         <div class="value" id="salaryHourly">0원</div>
         <div class="note" id="salaryHourlyNote">통상임금 ÷ 209시간 (상여·명절·정근 등 연 정기지급 포함)</div>
+        <div class="divider"></div>
+        <div class="label">복지포인트</div>
+        <div class="sub-value" id="salaryWelfarePoints">0원</div>
+        <div class="note" id="salaryWelfarePointsNote">기본 600,000원 + 근속 0년×15,000원 + 미혼 50,000원</div>
       </div>
       <div class="salary-stat">
         <div class="label">예상 연차수당</div>
@@ -340,12 +344,10 @@
   <section>
     <h2>월별 지급 내역</h2>
     <div class="table-wrap" id="salaryTableArea"></div>
-    <p class="hint">표를 좌우로 밀면 항목별 금액을 볼 수 있어요. 매월 받는 100만원 아래 수당(정근수당 제외)은 '각종수당' 하나로 묶었고, 항목별 금액은 아래 '각종수당 항목' 표에서 볼 수 있어요. 명절수당은 설 2월·추석 9월 고정, 급식수당은 매월 226,000원 고정, 특별상여금은 12월에 기본급의 100% 고정으로 계산하고, 예상 연차수당(연차 미사용 시)도 12월에 합쳐서 계산합니다. 1~10월은 2026년 봉급표로 받고, 11월에 2027년 예상 봉급표와의 차액(임금인상 소급분)을 한 번에 받는 것으로 계산합니다. 장기근속수당은 근속연수에 따라 자동 계산하고, 시간외 수당은 직접 입력한 값으로 계산합니다. 세전 금액이며 소득세·연금 등 공제는 포함하지 않습니다. <span id="salaryBasis"></span></p>
   </section>
   <section>
     <h2>각종수당 항목</h2>
     <div id="salaryMiscArea"></div>
-    <p class="hint">현재 입력(급수·호봉·근속연수·가족 구성) 기준 월 금액이에요. 체력단련수당은 기본급의 3%라 승급한 달과 11월 임금인상 후 금액이 달라져서, 1월 기준과 11월~ 기준으로 나눠 표시했어요.</p>
   </section>
 </div>
 
@@ -841,7 +843,8 @@ var SALARY_COLUMNS = [
   ["base","기본급"],["misc","각종수당"],["jeonggeun","정근수당"],
   ["overtime","시간외 등"],["holiday","명절"],["daemin","대민지원"],
   ["summer","하계휴가"],["retro","임금인상 소급분"],
-  ["specialBonus","특별상여금"],["leaveAllowance","연차수당"]
+  ["specialBonus","특별상여금"],["leaveAllowance","연차수당"],
+  ["welfarePoints","복지포인트"]
 ];
 var SALARY_MISC_ITEMS = [
   ["jinryo","진료지원수당"],["jikgeup","직급수당"],["riskDanger","위험수당"],
@@ -974,6 +977,8 @@ function computeSalary(input){
   // 예상 연차수당 (연차 미사용 시): 통상시급(반올림 전) × 8시간 × 연차일수
   var annualLeaveAllowance =
     Math.round(monthlyOrdinary / 209 * 8 * annualLeaveDays);
+  // 복지포인트: 기본 600,000원 + 근속연수×15,000원 + 미혼(배우자 없음) 50,000원
+  var welfarePoints = 600000 + years * 15000 + (input.spouse ? 0 : 50000);
   var months = [];
   var annual = {};
   SALARY_COLUMNS.forEach(function(col){ annual[col[0]] = 0; });
@@ -1006,7 +1011,9 @@ function computeSalary(input){
       retro: month === 11 ? retroAmount : 0,
       specialBonus: month === 12 ? salaryFloor10(monthBase) : 0,
       // 예상 연차수당(연차 미사용 시)은 12월에 전액 지급되는 것으로 합산
-      leaveAllowance: month === 12 ? annualLeaveAllowance : 0
+      leaveAllowance: month === 12 ? annualLeaveAllowance : 0,
+      // 복지포인트는 1월에 전액 지급되는 것으로 합산
+      welfarePoints: month === 1 ? welfarePoints : 0
     };
     row.misc = SALARY_MISC_ITEMS.reduce(function(sum, item){
       return sum + row[item[0]];
@@ -1044,6 +1051,7 @@ function computeSalary(input){
     hourlyWage: hourlyWage,
     annualLeaveDays: annualLeaveDays,
     annualLeaveAllowance: annualLeaveAllowance,
+    welfarePoints: welfarePoints,
     annualTotal: annualTotal, monthlyAverage: Math.round(annualTotal / 12)
   };
 }
@@ -1101,14 +1109,6 @@ function renderSalary(){
   saveSalaryInput(input);
   var result = computeSalary(input);
   document.getElementById("salaryAnnual").textContent = formatMoney(result.annualTotal);
-  document.getElementById("salaryBasis").textContent =
-    "2027년 예상 기준입니다. 기본급은 공무원 봉급표 연동(병원 4급=공무원 7급, 5급=공무원 8급)이며, " +
-    "1~10월은 2026년 봉급표로 받고 11월에 임금인상 소급분을 한 번에 받는 것으로 계산합니다. " +
-    "2027년 예상표는 인상률 3.9%(공무원 7~9급 저호봉은 추가 인상)를 적용한 예상 금액입니다. " +
-    "명절수당은 설 2월·추석 9월 고정, 급식수당 매월 226,000원 고정, 특별상여금은 12월 기본급의 100% 고정입니다. " +
-    "예상 연차수당(연차 미사용 시)은 12월에 전액 받는 것으로 연간 총액에 포함했습니다. " +
-    "장기근속수당은 근속연수 기준 월 5년 이상 50,000원, 10년 이상 60,000원, " +
-    "15년 이상 80,000원, 20년 이상 110,000원, 25년 이상 130,000원입니다.";
   document.getElementById("salGradeBasis").textContent = result.civilGrade
     ? "공무원 " + result.civilGrade + "급 기준"
     : "대응 공무원 급수 없음 (현행 표 유지)";
@@ -1119,6 +1119,11 @@ function renderSalary(){
     "(월 고정급 " + formatMoney(result.monthlyFixed) +
     " + 상여·명절·정근 등 연 정기지급 월 환산 " +
     formatMoney(result.monthlyRegular) + ")";
+  document.getElementById("salaryWelfarePoints").textContent =
+    formatMoney(result.welfarePoints);
+  document.getElementById("salaryWelfarePointsNote").textContent =
+    "기본 600,000원 + 근속 " + (Number(input.years) || 0) + "년×15,000원" +
+    (input.spouse ? " · 배우자 있어 미혼 추가 없음" : " + 미혼 50,000원");
   document.getElementById("salaryLeaveAllowance").textContent =
     formatMoney(result.annualLeaveAllowance);
   document.getElementById("salaryLeaveAllowanceNote").textContent =
