@@ -283,6 +283,7 @@
     <h2>연봉 계산 (세전)</h2>
     <div class="field salary-year"><label for="salYear">연도</label>
       <select id="salYear" aria-label="연도 선택">
+        <option value="2026">2026년</option>
         <option value="2027" selected>2027년</option>
         <option value="2028">2028년</option>
         <option value="2029">2029년</option>
@@ -850,6 +851,14 @@ var SALARY_BASE_TABLE = {
   "6":[2133000,2147600,2168000,2194000,2226100,2264600,2309900,2367500,2456700,2542700,2624400,2705900,2783900,2859800,2932300,3002300,3070800,3134500,3197300,3257000,3313400,3367600,3419200,3468800,3516000,3558700,3595600,3631000,3665100,3698400,3731100],
   "7":[1816800,1833300,1856400,1886200,1923000,1961100,2005500,2086900,2163900,2239400,2311500,2384800,2455700,2524900,2591000,2654300,2714800,2773900,2832700,2886900,2939100,2989200,3037700,3082700,3127200,3168300,3202500,3236100,3268900,3300400,3330700]
 };
+// 2025년 봉급표 (2026년 소급분 계산용). 병원 3급=공무원 6급, 4급=7급,
+// 5급=8급, 6급=9급. 7급은 대응 급수가 없어 2026년 표를 3.5% 역산.
+var SALARY_2025_TABLE = {
+  "3":[2308700,2416100,2526800,2640000,2756600,2876400,2996600,3117100,3238000,3351400,3458900,3564800,3664400,3758500,3848900,3933600,4014400,4089400,4158900,4223000,4281600,4335000,4383200,4426800,4466200,4501400,4532700,4560500,4585000,4606500,4625300,4641700],
+  "4":[2173600,2237100,2307500,2385500,2480300,2591900,2704100,2817200,2924700,3027300,3124100,3219200,3309500,3395700,3478200,3556100,3631000,3701500,3767500,3829200,3887100,3941100,3991400,4038300,4082100,4123000,4161200,4196800,4229800,4260300,4288600,4314700],
+  "5":[2028200,2067600,2112500,2163100,2228500,2331300,2434400,2533700,2628300,2717900,2804500,2889200,2970500,3048400,3123100,3195300,3262600,3326900,3388200,3445400,3499300,3549400,3596200,3639400,3679200,3716500,3750900,3782800,3812400,3839700,3865000],
+  "6":[2000900,2017000,2039500,2068300,2104000,2146800,2197300,2287400,2373600,2456700,2535700,2614400,2689800,2763100,2833100,2900800,2967000,3030800,3091800,3149600,3203600,3254100,3301600,3346000,3387400,3425500,3460700,3493100,3522500,3549400,3573900]
+};
 var SALARY_MEAL_ALLOWANCE = 226000;
 var SALARY_CIVIL_GRADE = {"3":"6","4":"7","5":"8","6":"9","7":null};
 function salaryBaseTable(grade){
@@ -880,7 +889,12 @@ function salaryStandardBase(grade, step, year, increaseRate){
   var table = salaryBaseTable(grade);
   var s = Math.min(Math.max(1, Math.floor(Number(step) || 1)), table.length);
   var y = Math.floor(Number(year) || 2027);
-  if(y <= 2026) return table[s - 1];
+  if(y === 2026) return table[s - 1];
+  if(y <= 2025){
+    var t25 = SALARY_2025_TABLE[String(grade)];
+    if(t25) return t25[Math.min(s, t25.length) - 1];
+    return Math.round(table[s - 1] / 1.035 / 100) * 100;
+  }
   var amount = salaryExpected2027Base(grade, s);
   var rate = Number(increaseRate);
   if(!isFinite(rate)) rate = 3.5;
@@ -958,7 +972,7 @@ function computeSalary(input){
   var grade = String(input.grade || "5");
   var table = salaryBaseTable(grade);
   var year = Math.floor(Number(input.year) || 2027);
-  if(year < 2027) year = 2027;
+  if(year < 2026) year = 2026;
   if(year > 2060) year = 2060;
   var yearOffset = year - 2027;
   var increaseRate = Number(input.increaseRate);
@@ -967,7 +981,7 @@ function computeSalary(input){
   // 호봉과 근속연수가 함께 오른다.
   var inputStep = Math.min(Math.max(1, Math.floor(Number(input.step) || 1)),
     table.length);
-  var step = Math.min(inputStep + yearOffset, table.length);
+  var step = Math.max(1, Math.min(inputStep + yearOffset, table.length));
   var years = Math.max(0, Number(input.years) || 0) + yearOffset;
   var promotionMonth = Math.floor(Number(input.promotionMonth) || 0);
   if(promotionMonth < 1 || promotionMonth > 12) promotionMonth = 0;
@@ -1237,7 +1251,7 @@ function renderSalary(){
 function initSalary(){
   var saved = loadSalaryInput() || {};
   var savedYear = Math.floor(Number(saved.year));
-  salarySelectedYear = savedYear >= 2027 && savedYear <= 2060
+  salarySelectedYear = savedYear >= 2026 && savedYear <= 2060
     ? savedYear : 2027;
   if(saved.increaseRate != null){
     document.getElementById("salIncreaseRate").value = saved.increaseRate;
@@ -1264,7 +1278,7 @@ function initSalary(){
   });
   document.getElementById("salYear").addEventListener("change", function(){
     var y = Math.floor(Number(this.value));
-    salarySelectedYear = y >= 2027 && y <= 2060 ? y : 2027;
+    salarySelectedYear = y >= 2026 && y <= 2060 ? y : 2027;
     renderSalary();
   });
   ["salGrade"].forEach(function(id){
