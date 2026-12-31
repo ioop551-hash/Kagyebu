@@ -393,8 +393,8 @@
         <div class="label">예상 연차수당</div>
         <div class="sub-value" id="salaryLeaveAllowance">0원</div>
         <div class="divider"></div>
-        <div class="label">내 연차</div>
-        <div class="value" id="salaryAnnualLeave">11일</div>
+        <div class="label">남은연차 / 총연차</div>
+        <div class="value"><input type="number" id="salRemainingLeave" inputmode="decimal" min="0" step="0.5" style="width:64px;font:inherit;text-align:right;border:1px solid #ddd;border-radius:8px;padding:2px 6px"> / <span id="salaryAnnualLeave">11일</span></div>
       </div>
     </div>
   </section>
@@ -1069,9 +1069,12 @@ function computeSalary(input){
   var monthlyOrdinary = monthlyFixed + monthlyRegular;
   var hourlyWage = Math.round(monthlyOrdinary / 209);
   var annualLeaveDays = salaryAnnualLeaveDays(years);
-  // 예상 연차수당 (연차 미사용 시): 통상시급(반올림 전) × 8시간 × 연차일수
+  // 남은연차만큼만 연차수당으로 계산해 연봉에 합산 (미입력 시 총연차)
+  var remainingLeaveDays = input.remainingLeave == null || input.remainingLeave === ""
+    ? annualLeaveDays
+    : Math.min(annualLeaveDays, Math.max(0, Number(input.remainingLeave) || 0));
   var annualLeaveAllowance =
-    Math.round(monthlyOrdinary / 209 * 8 * annualLeaveDays);
+    Math.round(monthlyOrdinary / 209 * 8 * remainingLeaveDays);
   // 시간외수당: 통상시급(반올림 전) × 1.5 × 연간 시간외근무 시간.
   // 월별 표에는 월평균을 넣고 반올림 오차는 12월에 조정한다.
   var overtimeHours = Math.max(0, Number(input.overtimeHours) || 0);
@@ -1159,6 +1162,7 @@ function computeSalary(input){
     monthlyRegular: monthlyRegular, monthlyOrdinary: monthlyOrdinary,
     hourlyWage: hourlyWage,
     annualLeaveDays: annualLeaveDays,
+    remainingLeaveDays: remainingLeaveDays,
     annualLeaveAllowance: annualLeaveAllowance,
     overtimeHours: overtimeHours,
     overtimeAllowance: overtimeAllowance,
@@ -1173,7 +1177,7 @@ var SALARY_STORAGE_KEY = "gagyebu-salary-v1";
 var salarySelectedYear = 2027;
 var SALARY_INPUT_IDS = ["salGrade","salStep","salYears","salJob","salExclude",
   "salSpouse","salChildren","salFamily","salOvertimeHours",
-  "salPromotionMonth","salIncreaseRate"];
+  "salPromotionMonth","salIncreaseRate","salRemainingLeave"];
 function salaryMonthOptions(selected){
   var html = '<option value="0"' + (!selected ? " selected" : "") +
     ">없음</option>";
@@ -1207,7 +1211,9 @@ function readSalaryInput(){
     overtimeHours: num("salOvertimeHours"),
     promotionMonth: num("salPromotionMonth"),
     year: salarySelectedYear,
-    increaseRate: num("salIncreaseRate")
+    increaseRate: num("salIncreaseRate"),
+    remainingLeave: document.getElementById("salRemainingLeave").value === ""
+      ? null : num("salRemainingLeave")
   };
 }
 function saveSalaryInput(input){
@@ -1289,6 +1295,8 @@ function initSalary(){
       if(saved[key] != null) document.getElementById(id).value = saved[key];
     });
   if(saved.job) document.getElementById("salJob").value = saved.job;
+  if(saved.remainingLeave != null)
+    document.getElementById("salRemainingLeave").value = saved.remainingLeave;
   document.getElementById("salExclude").checked =
     saved.excludeLongevity != null ? !!saved.excludeLongevity : true;
   document.getElementById("salSpouse").checked = !!saved.spouse;
