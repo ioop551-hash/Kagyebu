@@ -393,8 +393,8 @@
         <div class="label">예상 연차수당</div>
         <div class="sub-value" id="salaryLeaveAllowance">0원</div>
         <div class="divider"></div>
-        <div class="label">남은연차 / 총연차</div>
-        <div class="value"><input type="number" id="salRemainingLeave" inputmode="decimal" min="0" step="0.5" style="width:64px;font:inherit;text-align:right;border:1px solid #ddd;border-radius:8px;padding:2px 6px"> / <span id="salaryAnnualLeave">11일</span></div>
+        <div class="label">남은연차(시간) / 총연차(시간)</div>
+        <div class="value"><input type="number" id="salRemainingLeave" inputmode="decimal" min="0" step="1" style="width:72px;font:inherit;text-align:right;border:1px solid #ddd;border-radius:8px;padding:2px 6px"> / <span id="salaryAnnualLeave">11일</span></div>
       </div>
     </div>
   </section>
@@ -1069,12 +1069,14 @@ function computeSalary(input){
   var monthlyOrdinary = monthlyFixed + monthlyRegular;
   var hourlyWage = Math.round(monthlyOrdinary / 209);
   var annualLeaveDays = salaryAnnualLeaveDays(years);
-  // 남은연차만큼만 연차수당으로 계산해 연봉에 합산 (미입력 시 총연차)
-  var remainingLeaveDays = input.remainingLeave == null || input.remainingLeave === ""
-    ? annualLeaveDays
-    : Math.min(annualLeaveDays, Math.max(0, Number(input.remainingLeave) || 0));
+  // 연차는 시간 단위로 사용: 남은연차 시간만큼만 연차수당으로 계산해
+  // 연봉에 합산 (미입력 시 총연차 시간 = 총연차일수 × 8시간)
+  var annualLeaveHours = annualLeaveDays * 8;
+  var remainingLeaveHours = input.remainingLeaveHours == null || input.remainingLeaveHours === ""
+    ? annualLeaveHours
+    : Math.min(annualLeaveHours, Math.max(0, Number(input.remainingLeaveHours) || 0));
   var annualLeaveAllowance =
-    Math.round(monthlyOrdinary / 209 * 8 * remainingLeaveDays);
+    Math.round(monthlyOrdinary / 209 * remainingLeaveHours);
   // 시간외수당: 통상시급(반올림 전) × 1.5 × 연간 시간외근무 시간.
   // 월별 표에는 월평균을 넣고 반올림 오차는 12월에 조정한다.
   var overtimeHours = Math.max(0, Number(input.overtimeHours) || 0);
@@ -1162,7 +1164,8 @@ function computeSalary(input){
     monthlyRegular: monthlyRegular, monthlyOrdinary: monthlyOrdinary,
     hourlyWage: hourlyWage,
     annualLeaveDays: annualLeaveDays,
-    remainingLeaveDays: remainingLeaveDays,
+    remainingLeaveHours: remainingLeaveHours,
+    annualLeaveHours: annualLeaveHours,
     annualLeaveAllowance: annualLeaveAllowance,
     overtimeHours: overtimeHours,
     overtimeAllowance: overtimeAllowance,
@@ -1212,7 +1215,7 @@ function readSalaryInput(){
     promotionMonth: num("salPromotionMonth"),
     year: salarySelectedYear,
     increaseRate: num("salIncreaseRate"),
-    remainingLeave: document.getElementById("salRemainingLeave").value === ""
+    remainingLeaveHours: document.getElementById("salRemainingLeave").value === ""
       ? null : num("salRemainingLeave")
   };
 }
@@ -1240,7 +1243,7 @@ function renderSalary(){
   document.getElementById("salaryLeaveAllowance").textContent =
     formatMoney(result.annualLeaveAllowance);
   document.getElementById("salaryAnnualLeave").textContent =
-    result.annualLeaveDays + "일";
+    result.annualLeaveHours + "시간";
   function cell(value, cls){
     return '<td class="' + (cls || "") + (value ? "" : " zero") + '">' +
       (value ? Number(value).toLocaleString("ko-KR") : "-") + "</td>";
@@ -1295,8 +1298,8 @@ function initSalary(){
       if(saved[key] != null) document.getElementById(id).value = saved[key];
     });
   if(saved.job) document.getElementById("salJob").value = saved.job;
-  if(saved.remainingLeave != null)
-    document.getElementById("salRemainingLeave").value = saved.remainingLeave;
+  if(saved.remainingLeaveHours != null)
+    document.getElementById("salRemainingLeave").value = saved.remainingLeaveHours;
   document.getElementById("salExclude").checked =
     saved.excludeLongevity != null ? !!saved.excludeLongevity : true;
   document.getElementById("salSpouse").checked = !!saved.spouse;
